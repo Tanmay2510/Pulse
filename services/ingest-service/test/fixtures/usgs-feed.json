@@ -1,0 +1,93 @@
+{
+  "type": "FeatureCollection",
+  "metadata": {
+    "generated": 1797581818000,
+    "url": "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_hour.geojson",
+    "title": "USGS All Earthquakes, Past Hour",
+    "status": 200,
+    "api": "2.8.2",
+    "count": 5
+  },
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "mag": 1.7,
+        "place": "49 km WNW of Clam Gulch, Alaska",
+        "time": 1797581085790,
+        "updated": 1797581182818,
+        "tz": null,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/aka2026yyxvvc",
+        "felt": null,
+        "cdi": null,
+        "mmi": null,
+        "alert": null,
+        "status": "automatic",
+        "tsunami": 0,
+        "sig": 44,
+        "net": "ak",
+        "magType": "ml",
+        "type": "earthquake",
+        "title": "M 1.7 - 49 km WNW of Clam Gulch, Alaska"
+      },
+      "geometry": { "type": "Point", "coordinates": [-152.0123, 60.3341, 67.4] },
+      "id": "aka2026yyxvvc"
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "mag": 6.3,
+        "place": "112 km E of Miyako, Japan",
+        "time": 1797579000000,
+        "updated": 1797580500000,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/us7000test",
+        "felt": 120,
+        "alert": "yellow",
+        "status": "reviewed",
+        "tsunami": 1,
+        "sig": 800,
+        "net": "us",
+        "magType": "mww",
+        "type": "earthquake",
+        "title": "M 6.3 - 112 km E of Miyako, Japan"
+      },
+      "geometry": { "type": "Point", "coordinates": [143.4, 39.6, 35] },
+      "id": "us7000test"
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "mag": 1.9,
+        "place": "5 km S of Some Quarry, CA",
+        "time": 1797580000000,
+        "updated": 1797580100000,
+        "status": "reviewed",
+        "magType": "md",
+        "type": "quarry blast",
+        "title": "M 1.9 Quarry Blast - 5 km S of Some Quarry, CA"
+      },
+      "geometry": { "type": "Point", "coordinates": [-117.1, 34.0, -0.5] },
+      "id": "ci4000blast"
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "mag": null,
+        "place": "Central Mid-Atlantic Ridge",
+        "time": 1797580200000,
+        "updated": 1797580300000,
+        "status": "automatic",
+        "magType": null,
+        "type": "earthquake",
+        "title": null
+      },
+      "geometry": { "type": "Point", "coordinates": [-29.5, 0.9, 10] },
+      "id": "us7000nomag"
+    },
+    {
+      "type": "Feature",
+      "properties": { "mag": 2.2, "time": 1797580400000, "updated": 1797580400000, "type": "earthquake" },
+      "id": "broken-no-geometry"
+    }
+  ]
+}

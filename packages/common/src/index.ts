@@ -7,6 +7,7 @@ export * from "./geo";
 export * from "./events/topics";
 export * from "./events/envelope";
 export * from "./events/schemas";
+export * from "./events/severity";
 export * from "./kafka/consumer-core";
 export * from "./kafka/client";
 export * from "./http/errors";

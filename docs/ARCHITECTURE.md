@@ -44,6 +44,13 @@
 
 The route table, the public paths and the limits live in [`policy.ts`](../services/gateway/src/policy.ts); each feature adds its lines there. Socket.IO is attached to the same server ([`live.ts`](../services/gateway/src/live.ts)).
 
+**The earthquake pipeline (F2):**
+1. ingest-service (the leader copy only) polls USGS `all_hour` every 60 s, after one `all_day` backfill when it becomes leader.
+2. It normalizes each quake to a GeoEvent, skipping non-earthquakes (quarry blasts, explosions…).
+3. It publishes only new or revised versions (Redis dedup key per version) to `geo.events.raw`, keyed by event id.
+4. event-service (group `event-store`) upserts into MongoDB, keeping a revision history and ignoring stale versions.
+5. It refreshes the Redis views and publishes `event:upserted` on `live:global`.
+
 **Principles**
 - Each service owns its data. No service reads another service's database.
 - Services talk through **Kafka events** (things that happened) or **internal REST** (questions that need an answer now, protected by `x-internal-token`).
@@ -105,7 +112,8 @@ Redis runs on host port **6380**. TTL means the key deletes itself after that ti
 | `dedup:{source}:{externalId}:{version}` | string | 48 h | ingest-service | Publish only new or changed events |
 | `source:{usgs\|eonet\|open-meteo}` | hash | — | ingest-service | Source health: lastPollAt, lastOkAt, lastError, lastCount, emittedTotal |
 | `ingest:places` | hash placeId → {lat,lon} | — | ingest-service | Places to fetch weather for (built from `places.changes`) |
-| `geo:events:active` | GEO set | — | event-service | Open events from the last 7 days, for fast nearby lookups |
+| `geo:events:active` | GEO set | — | event-service | Open events from the last 7 days, for fast nearby lookups (points beyond ±85.05° latitude can't be stored and are skipped) |
+| `time:events:active` | sorted set (score = epoch ms) | — | event-service | Trims `geo:events:active` to 7 days |
 | `rank:quakes:24h` | sorted set (score = magnitude) | — | event-service | Biggest quakes leaderboard |
 | `time:quakes:24h` | sorted set (score = epoch ms) | — | event-service | Trims the leaderboard to 24 h |
 | `cache:events:{hash}` | string (JSON) | 15 s | event-service | Cached list queries |
@@ -167,7 +175,7 @@ MongoDB runs on host port **27018**, with one database per service.
 
 [`.env.example`](../.env.example) is the source of truth and documents every variable. Variables are added to it as each feature lands. `loadConfig()` in `packages/common/src/config.ts` reads the repo-root `.env` (real environment variables win) and validates everything with zod at startup.
 
-## 8. Folder layout (target)
+## 8. Folder layout (what exists now, then what's still to come)
 
 ```
 earth-pulse/
@@ -178,11 +186,11 @@ earth-pulse/
   services/_template/        F0 learning example (port 4099)
   services/auth-service/     src/{index,app,users,token-store}.ts + test/
   services/gateway/          src/{index,app,policy,middleware,live}.ts + test/
+  services/ingest-service/   src/{index,usgs,poller,leader,health}.ts + test/ (fixtures/usgs-feed.json)
+  services/event-service/    src/{index,model,logic,store,views}.ts + test/
   apps/web/                  src/{main.tsx, auth/, live/, theme/, layout/, pages/, components/, lib/} + test/
-  services/gateway/          services/auth-service/      services/ingest-service/
-  services/places-service/   services/event-service/     services/alert-service/
-  services/agent-service/    (each: src/index.ts, routes/, models/, consumers/, tests)
-  apps/web/                  React app (pages/, components/, globe/, hooks/, api/)
-  tools/replayer/            historic replay CLI
   docs/                      these docs + learn/ lessons
+  --- still to come ---
+  services/places-service/ (F6) · services/alert-service/ (F7) · services/agent-service/ (F9)
+  apps/web/src/globe/ (F3) · tools/replayer/ (F4)
 ```

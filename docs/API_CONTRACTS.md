@@ -41,12 +41,12 @@ Every shape the parts of Earth Pulse exchange: REST endpoints, live socket event
 
 | Method | Path | Auth | Query / Body → Response |
 |---|---|---|---|
-| GET | `/api/events` | 🔓 | `window=1h\|24h\|7d` (default 24h), `categories=a,b`, `minMagnitude`, `status=open\|all`, `limit≤5000` → `{events: GeoEventDoc[]}` |
-| GET | `/api/events/near` | 🔓 | `lat, lon, radiusKm≤2000, window, categories` → `{events: (GeoEventDoc & {distanceKm})[]}` |
-| GET | `/api/events/:id` | 🔓 | → `{event: GeoEventDoc}` (with `revisions`) |
+| GET | `/api/events` | 🔓 | `window=1h\|24h\|7d` (default 24h, by event `time`), `categories=a,b`, `minMagnitude`, `status=open\|all` (default all), `limit` 1–5000 (default 2000) → `{events: GeoEventDoc[], generatedAt}`, newest first, cached 15 s |
+| GET | `/api/events/near` | 🔓 | `lat, lon, radiusKm` 1–2000 (default 300), `window` (default 7d), `categories`, `minMagnitude`, `limit` ≤1000 → `{events: (GeoEventDoc & {distanceKm})[], generatedAt}`, nearest first (MongoDB `$geoNear` on the 2dsphere index), cached 15 s |
+| GET | `/api/events/:id` | 🔓 | → `{event: GeoEventDoc}` (with `revisions`); `404` if unknown. Ids contain a colon, e.g. `/api/events/usgs:us7000u727` |
 | GET | `/api/stats` | 🔓 | → `{topQuakes24h[], countsByCategory: {"24h": {…}, "7d": {…}}, quakesPerHour24h[], generatedAt}` (F12) |
 | GET | `/api/weather/:placeId` | 🔒 | `hours≤168` (default 48) → `{readings: WeatherReading[]}` (owned places only; F8) |
-| GET | `/api/sources` | 🔓 | → `{sources: [{name, lastPollAt, lastOkAt, lastError, lastCount, emittedTotal, healthy}]}` |
+| GET | `/api/sources` | 🔓 | → `{sources: [{name, lastPollAt, lastOkAt, lastError, lastCount, emittedTotal, healthy}], leader}`. `healthy` = a successful poll within 3× the cadence; `leader` = whether the answering ingest copy is the one polling |
 
 ### Places (places-service, F6)
 
@@ -160,8 +160,11 @@ type GeoEvent = {
   replay?: { scenario: string; originalTime: string };
 };
 
-// GeoEventDoc (what the REST API and sockets return) = GeoEvent plus:
-//   lastSeenAt, revisions: [{at, magnitude?, title}], location as GeoJSON Point, track as GeoJSON LineString
+// GeoEventDoc (what the REST API and the `event:upserted` socket event return) = GeoEvent, except:
+//   location: { type: "Point", coordinates: [lon, lat] }        (GeoJSON instead of {lon, lat})
+//   track?:   { type: "LineString", coordinates: [[lon, lat], …] }
+// plus: lastSeenAt, revisions: [{ at, magnitude?, title }]    (oldest → newest, max 20; length > 1 = revised)
+// USGS quakes: details = { depthKm, place, magType, tsunami (bool), felt, alert (PAGER colour), sig, reviewStatus, network }
 
 // places.changes · key = placeId · type "place.upserted" · value null = tombstone (deleted)
 type Place = {

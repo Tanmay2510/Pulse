@@ -8,7 +8,7 @@ We build **one feature at a time**. Each feature goes **Build → Test → Teach
 |---|---|---|:-:|:-:|:-:|
 | F0 | Foundation: monorepo, Docker infra, shared code | — | ✅ | ✅ | ✅ [lesson](docs/learn/F0-foundation.md) |
 | F1 | Auth, API gateway and app shell | F0 | ✅ | ✅ | ✅ [lesson](docs/learn/F1-auth-gateway-shell.md) |
-| F2 | Live earthquake pipeline (USGS → Kafka → Mongo) | F1 | ☐ | ☐ | ☐ |
+| F2 | Live earthquake pipeline (USGS → Kafka → Mongo) | F1 | ✅ | ✅ | ✅ [lesson](docs/learn/F2-earthquake-pipeline.md) |
 | F3 | 3D Live Earth (earthquakes) | F2 | ☐ | ☐ | ☐ |
 | F4 | Replay tool (historic quakes on demand) | F2 | ☐ | ☐ | ☐ |
 | F5 | NASA natural events (fires, storms, volcanoes…) | F2, F3 | ☐ | ☐ | ☐ |
@@ -21,7 +21,7 @@ We build **one feature at a time**. Each feature goes **Build → Test → Teach
 | F12 | Stats and timeline | F2, F3 | ☐ | ☐ | ☐ |
 | F13 | Production polish (Docker images, audit, docs) | F0–F12 | ☐ | ☐ | ☐ |
 
-Mark a box by replacing `☐` with `✅`. **Current status: F0 and F1 done (2026-12-18). Next up is F2.**
+Mark a box by replacing `☐` with `✅`. **Current status: F0, F1 and F2 done (2026-12-18). Next up is F3.**
 
 ## How each feature gets built
 
@@ -82,3 +82,23 @@ Add a dated line whenever something changes from the plan.
     - UI at 375 / 768 / 1280: no horizontal scroll, bottom tabs / rail / sidebar.
     - Keyboard order, light/dark, Reconnecting → Live after a restart.
   - Not checked live: `prefers-reduced-motion` (the browser pane can't emulate it; the CSS and motion settings are in place).
+- 2026-12-18 (**F2 built**):
+  - New services: ingest-service (4002) and event-service (4004). No new packages.
+  - `npm run dev` now starts auth, ingest, event, gateway and web.
+  - Choices:
+    - Non-earthquake USGS events (quarry blasts, explosions) are skipped.
+    - Revisions store every version: `revisions.length > 1` means the quake was revised.
+    - An older version arriving late is ignored ("stale").
+    - Added `time:events:active` to trim the GEO set.
+    - `/api/sources` also reports which ingest copy is the leader.
+    - The ingest log now says "standing by" on its first check.
+  - Tested:
+    - 108 Vitest tests green, type check clean.
+    - First start: 175 USGS events fetched in ~3 s; 171 quakes published across 3 partitions; 4 skipped; event-store lag 0.
+    - The next poll published 0 (all unchanged).
+    - API through the gateway: list, filters, nearby (Hokkaido M7.1 found at 145 km), single event, 400 / 404 / 401.
+    - `explain()`: GEO_NEAR_2DSPHERE on `location_2dsphere`, 1 of 171 documents examined.
+    - Test-quake revision M4.1 → M4.4 stored as history and pushed live; a late stale version was ignored; the test quake was deleted afterwards.
+    - A second ingest copy stood by.
+    - Takeover: after an abrupt restart the new copy waited for the 90 s lock to expire, then led and backfilled 2 new quakes.
+  - Known noise: kafkajs prints a harmless `TimeoutNegativeWarning` on Node 26.

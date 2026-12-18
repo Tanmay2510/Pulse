@@ -15,6 +15,8 @@ const config = loadConfig({
   GATEWAY_PORT: z.coerce.number().int().default(4000),
   JWT_ACCESS_SECRET: z.string().min(32, "JWT_ACCESS_SECRET must be at least 32 characters"),
   AUTH_URL: z.url().default("http://localhost:4001"),
+  EVENT_URL: z.url().default("http://localhost:4004"),
+  INGEST_URL: z.url().default("http://localhost:4002"),
 });
 const logger = createLogger("gateway", config.LOG_LEVEL);
 

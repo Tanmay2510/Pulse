@@ -13,7 +13,7 @@ A lesson is written **after** its feature is built and tested.
 | 00 | [The big picture](00-big-picture.md) | ✅ ready |
 | F0 | [Foundation: monorepo, Docker, Kafka/Redis/Mongo first look](F0-foundation.md) | ✅ ready |
 | F1 | [Auth, gateway and the app shell](F1-auth-gateway-shell.md) | ✅ ready |
-| F2 | The live earthquake pipeline | ⏳ after F2 |
+| F2 | [The live earthquake pipeline](F2-earthquake-pipeline.md) | ✅ ready |
 | F3 | The 3D Live Earth | ⏳ after F3 |
 | F4 | Replaying history | ⏳ after F4 |
 | F5 | NASA natural events | ⏳ after F5 |

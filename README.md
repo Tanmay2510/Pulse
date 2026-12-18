@@ -15,6 +15,7 @@ Earth Pulse streams real earthquakes, wildfires, storms, volcanoes, floods, weat
 🚧 **Being built one feature at a time.** See [ROADMAP.md](ROADMAP.md) for progress. **Done so far:**
 - **F0 (Foundation):** the infrastructure, the shared code and a learning example service.
 - **F1 (Auth, gateway and app shell):** accounts and login, the single front door, live connection, and the responsive website frame.
+- **F2 (Live earthquake pipeline):** real earthquakes from USGS flow through Kafka into MongoDB and Redis, and are served at `/api/events`.
 
 The 3D globe arrives in F3.
 
@@ -63,7 +64,7 @@ Run these in PowerShell from the project folder, with Docker Desktop open.
    npm run infra:up
    ```
 
-4. Start the app: auth-service, the gateway and the website, all in one window:
+4. Start the app: every service plus the website, all in one window:
 
    ```powershell
    npm run dev
@@ -73,6 +74,12 @@ Run these in PowerShell from the project folder, with Docker Desktop open.
 
    ```powershell
    Invoke-RestMethod http://localhost:5180/api/health
+   ```
+
+6. About a minute later, the last day's real earthquakes are in. Open http://localhost:5180/api/events in the browser, or in PowerShell:
+
+   ```powershell
+   (Invoke-RestMethod "http://localhost:5180/api/events?window=24h").events | Select-Object -First 5 title, magnitude, time
    ```
 
 Other useful commands:

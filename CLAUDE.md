@@ -41,6 +41,8 @@ The user doesn't know the tech yet. After each feature passes its tests, teach i
 - In Git Bash, prefix `docker exec` commands that use container paths with `MSYS_NO_PATHCONV=1`, otherwise `/opt/kafka/...` gets rewritten to a Windows path.
 - `npm run dev` starts every built service plus the website (via `concurrently`). Add each new service to that script. `npm run dev:template` runs the F0 example.
 - New gateway routes, public paths and rate limits go in `services/gateway/src/policy.ts`.
+- kafkajs prints a harmless `TimeoutNegativeWarning` on Node 26; ignore it.
+- When testing with made-up events, give them an obviously fake id (e.g. `usgs:ep-demo-…`) and delete them from Mongo and the Redis views afterwards.
 - New services start as a copy of `services/_template` and use `@earth-pulse/common` (`createServiceApp`, `loadConfig`, `runConsumer`, …). The template's `demo.events` topic and port 4099 are for learning only.
 - Node 26, npm 8.10. Ask before changing anything installed globally.
 - Data feeds need **no API keys** (see [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md)). Respect their poll cadences.

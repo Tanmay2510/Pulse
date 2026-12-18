@@ -28,6 +28,12 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 **Approval (human-in-the-loop)** [F10]: the AI must ask a person before doing something that changes things. The person clicks Approve or Deny.
 *In Earth Pulse:* the agent can *suggest* watching a new place, but only you can say yes.
 
+**Aggregation pipeline (MongoDB)** [F2]: a list of steps MongoDB runs on documents one after another (filter, sort, group, add fields…), like a factory line.
+*In Earth Pulse:* the nearby search is a pipeline whose first step, `$geoNear`, finds events near a point and adds each one's distance.
+
+**At-least-once delivery** [F2]: a guarantee that a message arrives *one or more* times, never zero. In return, everyone downstream must handle duplicates gracefully (see *Idempotency*).
+*In Earth Pulse:* ingest publishes first and remembers second, so a crash in between can cause a harmless duplicate but never a lost quake.
+
 **Attribution**: giving credit to whoever provides data.
 *In Earth Pulse:* the footer credits USGS, NASA and Open-Meteo.
 
@@ -37,6 +43,8 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 ## B
 
 **Backend** [F1]: the part of an app that runs on servers, not in your browser. It stores data, does the work, and answers requests.
+
+**Backfill** [F2]: filling in what you missed. When ingest-service starts (or takes over as leader), it first fetches the whole *last day* of quakes, not just the last hour.
 
 **Backoff (retry with backoff)** [F0]: when something fails, try again after a short wait, waiting longer each time, like coming back to a closed shop a bit later each time.
 *In Earth Pulse:* a failing Kafka message is retried after 0.2 s, then 1 s, then sent to the dead-letter topic.
@@ -121,6 +129,9 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 
 ## F
 
+**Fixture (test fixture)** [F2]: a saved sample of real-looking data that tests run against, so they don't depend on the internet.
+*In Earth Pulse:* `services/ingest-service/test/fixtures/usgs-feed.json`, a tiny USGS feed with tricky cases.
+
 **FDSN** [F4]: the USGS service for searching historical earthquakes by place and time.
 
 **Frontend** [F1]: the part of an app you see and click, running in your browser.
@@ -175,7 +186,10 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 
 **Latitude / longitude** [F2]: a position on Earth. Latitude is north–south (−90 to 90) and longitude is east–west (−180 to 180).
 
-**Leader lock** [F2]: a short-lived Redis key that says "I'm the one doing this job", so two copies of a service don't both do it.
+**Leader lock / leader election** [F2]: a short-lived Redis key that says "I'm the one doing this job", so two copies of a service don't both do it. The holder renews it every 30 s; if it crashes, the key expires (90 s) and another copy takes over.
+*In Earth Pulse:* `lock:ingest:leader`. Only the leader polls USGS.
+
+**Lua script (Redis)** [F2]: a tiny program that runs *inside* Redis as one uninterruptible step, e.g. "if I still own the lock, extend it", so nobody can sneak in between the check and the change.
 
 **Logger** [F0]: code that writes what a program is doing (and its errors) so you can follow along. We use pino.
 
@@ -235,6 +249,9 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 
 **Producer** [F2]: a program that **writes** messages to a Kafka topic.
 
+**Query plan / explain()** [F2]: MongoDB can tell you *how* it will answer a query: which index it uses and how many documents it reads. A good plan reads few documents.
+*In Earth Pulse:* the nearby search reads 1 document out of 171, thanks to the 2dsphere index.
+
 **Pub/Sub (Redis)** [F1, F2]: publish/subscribe. One program shouts on a named channel, and everyone listening hears it instantly. Nothing is stored.
 *In Earth Pulse:* `live:global` carries new events to the gateway, which pushes them to browsers.
 
@@ -278,6 +295,8 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 **Socket.IO / WebSocket** [F1]: a connection that **stays open**, so the server can push updates to your browser instantly. Like a phone call instead of sending letters.
 
 **Soft delete** [F6]: marking something as deleted instead of erasing it, so it can be restored (Undo).
+
+**Stale update** [F2]: an older version of something that arrives *after* a newer one (messages can be delayed). We compare timestamps and ignore it.
 
 **Sorted set (Redis)** [F2]: a list kept automatically in order by a score, perfect for leaderboards.
 *In Earth Pulse:* the biggest quakes of the last 24 h.

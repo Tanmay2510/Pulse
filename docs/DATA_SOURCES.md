@@ -36,6 +36,8 @@ Earth Pulse uses only **free, public data feeds with no API keys**. Every endpoi
   - `magnitude = mag`, `magnitudeUnit = magType`, `severity` from magnitude ([severity table](API_CONTRACTS.md#44-severity-rules-shared-pure-functions-in-packagescommon))
   - `status = "open"`, `url = properties.url`
 - **Revisions:** USGS often revises magnitude and location after first publishing (`updated` changes). The dedup key includes `updated`, so revisions flow through and are recorded in `revisions`.
+- **Skipped:** features whose `properties.type` isn't `"earthquake"` (quarry blasts, explosions, ice quakes…) and malformed features. They're counted as `skipped` in the poll log. On 2026-12-18 the first day's backfill had 175 features: 171 earthquakes stored and 4 skipped.
+- **Implemented in** [`services/ingest-service/src/usgs.ts`](../services/ingest-service/src/usgs.ts) (normalizer, tested against [a sample feed](../services/ingest-service/test/fixtures/usgs-feed.json)).
 - **Credit:** "Earthquake data: U.S. Geological Survey".
 
 ## USGS FDSN event query (F4 replays, F9 agent history tool)

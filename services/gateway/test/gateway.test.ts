@@ -19,6 +19,12 @@ describe("policy", () => {
     expect(accessFor("GET", "/api/auth/me")).toBe("user");
     expect(accessFor("GET", "/api/anything-else")).toBe("user"); // safe default
     expect(accessFor("GET", "/api/auth/login")).toBe("user"); // method matters
+    // F2: events and source health are public to read
+    expect(accessFor("GET", "/api/events")).toBe("public");
+    expect(accessFor("GET", "/api/events/near")).toBe("public");
+    expect(accessFor("GET", "/api/events/usgs:us7000abcd")).toBe("public");
+    expect(accessFor("GET", "/api/sources")).toBe("public");
+    expect(accessFor("POST", "/api/events")).toBe("user");
   });
 
   it("builds one rate-limit key per window", () => {

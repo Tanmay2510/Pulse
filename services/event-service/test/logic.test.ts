@@ -1,0 +1,136 @@
+import { describe, expect, it } from "vitest";
+import type { GeoEvent } from "@earth-pulse/common";
+import {
+  fitsRedisGeo,
+  isActive,
+  isRankableQuake,
+  listQuerySchema,
+  mongoFilter,
+  nearQuerySchema,
+  planUpsert,
+  toApi,
+  toStoredFields,
+} from "../src/logic";
+import type { EventDoc } from "../src/model";
+
+const now = Date.parse("2026-12-18T12:00:00.000Z");
+
+const quake: GeoEvent = {
+  id: "usgs:us7000test",
+  source: "usgs",
+  externalId: "us7000test",
+  category: "earthquakes",
+  title: "M 4.1 - 112 km E of Miyako, Japan",
+  time: "2026-12-18T11:00:00.000Z",
+  sourceUpdatedAt: "2026-12-18T11:05:00.000Z",
+  status: "open",
+  severity: "minor",
+  magnitude: 4.1,
+  magnitudeUnit: "mb",
+  location: { lon: 143.4, lat: 39.6 },
+  url: "https://earthquake.usgs.gov/earthquakes/eventpage/us7000test",
+  details: { depthKm: 35 },
+};
+
+const stored = (over: Partial<GeoEvent> = {}) => ({
+  sourceUpdatedAt: new Date((over.sourceUpdatedAt ?? quake.sourceUpdatedAt) as string),
+  magnitude: over.magnitude ?? quake.magnitude,
+  title: over.title ?? quake.title,
+});
+
+describe("planUpsert", () => {
+  it("creates a new event with its first history entry", () => {
+    const plan = planUpsert(null, quake);
+    expect(plan.kind).toBe("create");
+    expect(plan.kind === "create" && plan.revision).toMatchObject({ magnitude: 4.1, title: quake.title });
+  });
+
+  it("records a revision when USGS changes the magnitude", () => {
+    const revised = { ...quake, magnitude: 4.3, title: "M 4.3 - 112 km E of Miyako, Japan", sourceUpdatedAt: "2026-12-18T11:20:00.000Z" };
+    const plan = planUpsert(stored(), revised);
+    expect(plan).toMatchObject({ kind: "update", revision: { magnitude: 4.3 } });
+  });
+
+  it("updates without a history entry when nothing people care about changed", () => {
+    const plan = planUpsert(stored(), { ...quake, sourceUpdatedAt: "2026-12-18T11:20:00.000Z" });
+    expect(plan).toEqual({ kind: "update" });
+  });
+
+  it("just touches the same version seen again, and ignores older versions", () => {
+    expect(planUpsert(stored(), quake)).toEqual({ kind: "touch" });
+    expect(planUpsert(stored(), { ...quake, sourceUpdatedAt: "2026-12-18T10:00:00.000Z" })).toEqual({ kind: "stale" });
+  });
+});
+
+describe("stored and API shapes", () => {
+  it("stores the location as a GeoJSON Point with [lon, lat]", () => {
+    const fields = toStoredFields(quake, new Date(now));
+    expect(fields.location).toEqual({ type: "Point", coordinates: [143.4, 39.6] });
+    expect(fields.time).toEqual(new Date(quake.time));
+  });
+
+  it("returns clean JSON to browsers", () => {
+    const doc: EventDoc = {
+      _id: quake.id,
+      ...toStoredFields(quake, new Date(now)),
+      firstSeenAt: new Date(now),
+      revisions: [{ at: new Date(quake.sourceUpdatedAt), magnitude: 4.1, title: quake.title }],
+    } as EventDoc;
+    const api = toApi(doc);
+    expect(api).toMatchObject({
+      id: "usgs:us7000test",
+      time: "2026-12-18T11:00:00.000Z",
+      magnitude: 4.1,
+      location: { type: "Point", coordinates: [143.4, 39.6] },
+      revisions: [{ at: "2026-12-18T11:05:00.000Z", magnitude: 4.1 }],
+    });
+    expect(api).not.toHaveProperty("_id");
+  });
+});
+
+describe("query parameters", () => {
+  it("fills in defaults and splits categories", () => {
+    expect(listQuerySchema.parse({})).toMatchObject({ window: "24h", categories: [], status: "all", limit: 2000 });
+    expect(listQuerySchema.parse({ categories: "earthquakes, wildfires", minMagnitude: "4.5" })).toMatchObject({
+      categories: ["earthquakes", "wildfires"],
+      minMagnitude: 4.5,
+    });
+  });
+
+  it("rejects bad values", () => {
+    expect(listQuerySchema.safeParse({ window: "1y" }).success).toBe(false);
+    expect(listQuerySchema.safeParse({ limit: "99999" }).success).toBe(false);
+    expect(nearQuerySchema.safeParse({ lat: "91", lon: "0" }).success).toBe(false);
+    expect(nearQuerySchema.safeParse({ lat: "35", lon: "139", radiusKm: "5000" }).success).toBe(false);
+  });
+
+  it("builds the MongoDB filter", () => {
+    const filter = mongoFilter({ window: "1h", categories: ["earthquakes"], minMagnitude: 3, status: "open" }, now);
+    expect(filter).toEqual({
+      time: { $gte: new Date(now - 60 * 60 * 1000) },
+      category: { $in: ["earthquakes"] },
+      magnitude: { $gte: 3 },
+      status: "open",
+    });
+  });
+});
+
+describe("Redis view rules", () => {
+  it("ranks only earthquakes with a magnitude from the last 24 hours", () => {
+    expect(isRankableQuake(quake, now)).toBe(true);
+    expect(isRankableQuake({ ...quake, time: "2026-12-16T11:00:00.000Z" }, now)).toBe(false);
+    expect(isRankableQuake({ ...quake, magnitude: undefined }, now)).toBe(false);
+    expect(isRankableQuake({ ...quake, category: "wildfires" }, now)).toBe(false);
+  });
+
+  it("keeps open events of the last 7 days as active", () => {
+    expect(isActive(quake, now)).toBe(true);
+    expect(isActive({ ...quake, status: "closed" }, now)).toBe(false);
+    expect(isActive({ ...quake, time: "2026-12-01T00:00:00.000Z" }, now)).toBe(false);
+  });
+
+  it("knows Redis GEO can't store points right at the poles", () => {
+    expect(fitsRedisGeo(85)).toBe(true);
+    expect(fitsRedisGeo(-89.9)).toBe(false);
+  });
+});

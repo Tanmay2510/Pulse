@@ -15,8 +15,12 @@ export interface ServiceRoute {
   target: string;
 }
 
-export function serviceRoutes(urls: { AUTH_URL: string }): ServiceRoute[] {
-  return [{ name: "auth", prefix: "/api/auth", target: urls.AUTH_URL }];
+export function serviceRoutes(urls: { AUTH_URL: string; EVENT_URL: string; INGEST_URL: string }): ServiceRoute[] {
+  return [
+    { name: "auth", prefix: "/api/auth", target: urls.AUTH_URL },
+    { name: "events", prefix: "/api/events", target: urls.EVENT_URL }, // F2
+    { name: "ingest", prefix: "/api/sources", target: urls.INGEST_URL }, // F2
+  ];
 }
 
 export type Access = "public" | "user";
@@ -26,6 +30,9 @@ const PUBLIC_ROUTES: Array<{ method: string; path: RegExp }> = [
   // logout is public so it still works after the access token expired (it revokes the refresh token it's given).
   { method: "POST", path: /^\/api\/auth\/(register|login|refresh|logout)$/ },
   { method: "GET", path: /^\/api\/health$/ },
+  // F2: anyone may look at the planet's events and the data-source health.
+  { method: "GET", path: /^\/api\/events(\/[^/]+)?$/ },
+  { method: "GET", path: /^\/api\/sources$/ },
 ];
 
 export function accessFor(method: string, path: string): Access {
