@@ -138,6 +138,12 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 **Environment variable** [F0]: a setting given to a program from outside its code (ports, passwords, URLs), usually kept in a `.env` file.
 *In Earth Pulse:* `.env.example` lists them all. Your own `.env` is never committed to git.
 
+**EONET (Earth Observatory Natural Event Tracker)** [F5]: a free NASA service listing natural events happening now (wildfires, storms, volcanoes, icebergs…), each with its positions over time.
+*In Earth Pulse:* ingest-service asks it every 10 minutes.
+
+**Event lifecycle** [F5]: the stages something goes through, here simply **open → closed**. A storm is open while it's active and closed when it's over.
+*In Earth Pulse:* when an event disappears from NASA's open list we publish it once as closed, and it drops off the globe.
+
 **Event** [F2]: (1) a natural event such as a quake or fire; (2) in software, a message saying "something happened". Earth Pulse uses both meanings.
 
 **Event-driven architecture** [F2]: services react to messages about things that happened, instead of constantly asking each other.
@@ -249,6 +255,9 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 
 **Microservice** [F0]: a small program that does one job well, working with others. Like stations in a restaurant kitchen (grill, salads, desserts) instead of one cook doing everything.
 
+**Migration (data)** [F5]: a one-time change that moves existing data into a new shape, so the new code can use it.
+*In Earth Pulse:* event-service moved the old Redis key `time:events:active` to `until:events:active` when it started.
+
 **MongoDB** [F0]: a database that stores data as flexible JSON-like **documents**. Good with location data. The "M" in MERN.
 **Mongoose** [F1]: a Node.js library that makes MongoDB easier to use, with schemas.
 
@@ -347,6 +356,9 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 
 **Severity** [F2]: our 5-level scale: info, minor, moderate, severe, extreme.
 
+**Stacking context (z-index)** [F5]: how a web page decides what's drawn on top. Things with a higher `z-index` cover lower ones, but only within the same "stack". `isolation: isolate` makes an element its own stack, so nothing inside it can rise above things outside it.
+*In Earth Pulse:* the globe is isolated, so its markers stay under the list panel.
+
 **Subsolar point** [F3]: the spot on Earth where the Sun is directly overhead right now. It moves 15° west every hour, and between 23.4° N and 23.4° S over the year.
 
 **Skip link** [F1]: a hidden "Skip to content" link that appears when a keyboard user presses Tab first, letting them jump past the navigation.
@@ -375,6 +387,9 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 
 **Time-series collection** [F8]: a MongoDB collection optimized for measurements over time (like weather readings).
 
+**Toggle button** [F5]: a button that stays pressed or unpressed, like a light switch. Screen readers learn its state from `aria-pressed`.
+*In Earth Pulse:* the category filter chips.
+
 **Tombstone** [F6]: a message with an empty value meaning "this key was deleted". In a compacted topic it removes the item.
 
 **Tool / tool call (AI)** [F9]: a function the AI is allowed to ask us to run (e.g. `get_weather`). We run it and send back the result.
@@ -382,6 +397,9 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 **Topic (Kafka)** [F0]: a named stream of messages, like one labelled conveyor belt, e.g. `geo.events.raw`.
 
 **three.js / WebGL** [F3]: WebGL lets a web page draw 3D graphics using the graphics card. three.js is the library that makes WebGL easier, and react-globe.gl builds the globe on top of it.
+
+**Track (path)** [F5]: the line through an event's positions over time, stored as a GeoJSON **LineString**.
+*In Earth Pulse:* storm paths on the globe.
 
 **tsx** [F0]: a tool that runs TypeScript files directly, and with `tsx watch` restarts them whenever you save a change.
 

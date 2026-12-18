@@ -259,7 +259,7 @@ Each feature lists: **Goal · Depends on · Scope · Acceptance criteria · How 
   - Consumer group `event-store` upserts into `events` (`_id` = GeoEvent id). If the magnitude or title changes, it pushes to `revisions` (keep the last 20). It sets `lastSeenAt`.
   - Indexes: `location` **2dsphere**, `{category:1, time:-1}`, TTL 90 days on `lastSeenAt`.
   - Redis:
-    - `geo:events:active` (GEOADD for open events in the last 7 days) + `time:events:active` (used to trim it)
+    - `geo:events:active` (GEOADD for active events) + `until:events:active` (scored by "active until", used to trim it; was `time:events:active` before F5)
     - `rank:quakes:24h` (ZSET by magnitude) + `time:quakes:24h` (ZSET by time, used to trim entries older than 24 h)
     - `cache:events:{hash}` (15 s cache for list queries)
   - Publishes `{event:"event:upserted", data}` to Redis `live:global` after each store.
@@ -388,6 +388,8 @@ Each feature lists: **Goal · Depends on · Scope · Acceptance criteria · How 
 - Try it yourself: compare a storm on the globe with its EONET link, and toggle the chips.
 
 **What you'll learn:** working with a second data source · mapping different shapes into one schema · GeoJSON Points vs LineStrings vs Polygons · centroids · event lifecycles (open → closed).
+
+**As built (2026-12-19):** natural events show while open (updated in the last 30 days), not by the quake time window; the web loads them with `/api/events?window=30d&by=updated&status=open`. Ingest remembers open events in `eonet:open` to publish closings, and never closes anything on an empty answer. `time:events:active` became `until:events:active`.
 
 ---
 

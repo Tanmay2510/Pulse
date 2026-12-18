@@ -1,14 +1,17 @@
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { createElement, forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import Globe, { type GlobeMethods } from "react-globe.gl";
+import { categoryStyle, isQuake } from "./categories";
 import { createDayNightMaterial, loadTextures, updateSun } from "./dayNightMaterial";
 import { escapeHtml, overviewAltitude, quakeAltitude, quakeColor, quakeRadius, rippleRadius } from "./style";
 import { placeOf } from "./data";
-import { formatMagnitude, relativeTime } from "./format";
+import { formatMagnitude, formatSize, relativeTime } from "./format";
 import { latOf, lonOf, type ApiEvent } from "./types";
 
 /**
  * The 3D Earth. Shows each quake as a coloured spike, ripples for new arrivals,
- * a marker on the highlighted quake, and real day/night lighting.
+ * natural events (F5) as icon markers with storm paths, a marker on the highlighted event,
+ * and real day/night lighting.
  * Loaded lazily (only when the Live Earth page opens) because 3D code is big.
  */
 
@@ -27,7 +30,10 @@ export interface EarthGlobeHandle {
 }
 
 interface Props {
+  /** Earthquakes (drawn as spikes). */
   events: ApiEvent[];
+  /** Open natural events (drawn as icon markers; storms also get their path). */
+  natural: ApiEvent[];
   ripples: Ripple[];
   highlight: ApiEvent | null;
   lowPower: boolean;
@@ -46,7 +52,7 @@ interface Props {
 const RESUME_ROTATION_AFTER_MS = 10_000;
 
 const EarthGlobe = forwardRef<EarthGlobeHandle, Props>(function EarthGlobe(props, ref) {
-  const { events, ripples, highlight, lowPower, reducedMotion, holdStill, initialView, onHover, onSelect } = props;
+  const { events, natural, ripples, highlight, lowPower, reducedMotion, holdStill, initialView, onHover, onSelect } = props;
   const containerRef = useRef<HTMLDivElement>(null);
   const globeRef = useRef<GlobeMethods | undefined>(undefined);
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -152,11 +158,45 @@ const EarthGlobe = forwardRef<EarthGlobeHandle, Props>(function EarthGlobe(props
     return `<div class="ep-tip"><strong>${escapeHtml(formatMagnitude(e.magnitude))}</strong> ${escapeHtml(placeOf(e))}<br><span>${escapeHtml(relativeTime(e.time) + replay)}</span></div>`;
   }, []);
 
-  const highlightData = useMemo(() => (highlight ? [highlight] : []), [highlight]);
-  const makeMarker = useCallback(() => {
+  // HTML markers: one per natural event, plus the highlight ring on the hovered/selected event.
+  // (The globe has a single HTML-marker layer, so both kinds share it.)
+  const onHoverRef = useRef(onHover);
+  const onSelectRef = useRef(onSelect);
+  onHoverRef.current = onHover;
+  onSelectRef.current = onSelect;
+  const naturalMarkers = useMemo(() => natural.map((event) => ({ kind: "natural" as const, event })), [natural]);
+  const htmlData = useMemo<HtmlDatum[]>(
+    () => (highlight ? [...naturalMarkers, { kind: "highlight", event: highlight }] : naturalMarkers),
+    [naturalMarkers, highlight],
+  );
+  const makeHtmlElement = useCallback((d: object) => {
+    const datum = d as HtmlDatum;
     const element = document.createElement("div");
-    element.className = "ep-marker";
+    if (datum.kind === "highlight") {
+      element.className = "ep-marker";
+      return element;
+    }
+    const { event } = datum;
+    const style = categoryStyle(event.category);
+    element.className = "ep-cat";
+    element.style.backgroundColor = style.color;
+    element.innerHTML = iconSvg(event.category);
+    const size = formatSize(event);
+    element.title = `${event.title}${size ? ` · ${size}` : ""} · ${style.label}`;
+    element.addEventListener("mouseenter", () => onHoverRef.current(event.id));
+    element.addEventListener("mouseleave", () => onHoverRef.current(null));
+    element.addEventListener("click", (e) => {
+      e.stopPropagation();
+      onSelectRef.current(event.id);
+    });
     return element;
+  }, []);
+
+  // Storm paths: oldest → newest position, fading in towards the latest.
+  const paths = useMemo(() => natural.filter((e) => (e.track?.coordinates.length ?? 0) >= 2), [natural]);
+  const pathColor = useCallback((d: object) => {
+    const color = categoryStyle((d as ApiEvent).category).color;
+    return ["rgba(255,255,255,0.45)", color]; // fades in from white (older) to the category colour (newest)
   }, []);
 
   const ringColor = useCallback((d: object) => {
@@ -165,7 +205,8 @@ const EarthGlobe = forwardRef<EarthGlobeHandle, Props>(function EarthGlobe(props
   }, []);
 
   return (
-    <div ref={containerRef} className="absolute inset-0">
+    // `isolate` keeps everything the globe draws (markers get their own z-index) below panels and sheets.
+    <div ref={containerRef} className="absolute inset-0 isolate">
       {size.width > 0 && (
         <Globe
           ref={globeRef}
@@ -210,14 +251,28 @@ const EarthGlobe = forwardRef<EarthGlobeHandle, Props>(function EarthGlobe(props
           ringMaxRadius={(d) => rippleRadius((d as Ripple).magnitude)}
           ringPropagationSpeed={(d) => rippleRadius((d as Ripple).magnitude) / 1.2}
           ringRepeatPeriod={700}
-          // A marker on the highlighted (hovered or selected) quake.
-          htmlElementsData={highlightData}
-          htmlLat={(d) => latOf(d as ApiEvent)}
-          htmlLng={(d) => lonOf(d as ApiEvent)}
-          htmlAltitude={(d) => quakeAltitude((d as ApiEvent).magnitude)}
-          htmlElement={makeMarker}
+          // Storm paths (F5).
+          pathsData={paths}
+          pathPoints={(d) => (d as ApiEvent).track!.coordinates}
+          pathPointLat={(p) => (p as [number, number])[1]}
+          pathPointLng={(p) => (p as [number, number])[0]}
+          pathPointAlt={0.006}
+          pathColor={pathColor}
+          pathStroke={lowPower ? null : 3}
+          pathTransitionDuration={reducedMotion ? 0 : 600}
+          pathLabel={(d) => `<div class="ep-tip"><strong>${escapeHtml((d as ApiEvent).title)}</strong><br><span>path · ${(d as ApiEvent).track!.coordinates.length} positions</span></div>`}
+          onPathClick={(d) => onSelect((d as ApiEvent).id)}
+          // Natural-event markers (F5) and the ring on the highlighted (hovered or selected) event.
+          htmlElementsData={htmlData}
+          htmlLat={(d) => latOf((d as HtmlDatum).event)}
+          htmlLng={(d) => lonOf((d as HtmlDatum).event)}
+          htmlAltitude={(d) => markerAltitude((d as HtmlDatum).event)}
+          htmlElement={makeHtmlElement}
+          htmlTransitionDuration={0}
           htmlElementVisibilityModifier={(element, isVisible) => {
             element.style.opacity = isVisible ? "1" : "0";
+            // A marker behind the Earth must not catch clicks meant for the front.
+            element.style.pointerEvents = isVisible ? "" : "none";
           }}
         />
       )}
@@ -233,3 +288,21 @@ const EarthGlobe = forwardRef<EarthGlobeHandle, Props>(function EarthGlobe(props
 });
 
 export default EarthGlobe;
+
+type HtmlDatum = { kind: "natural" | "highlight"; event: ApiEvent };
+
+/** Quake rings sit on top of the spike; natural-event markers sit just above the surface. */
+function markerAltitude(event: ApiEvent): number {
+  return isQuake(event) ? quakeAltitude(event.magnitude) : 0.01;
+}
+
+/** Each category's icon as an SVG string, made once and reused. */
+const svgCache = new Map<string, string>();
+function iconSvg(category: string): string {
+  let svg = svgCache.get(category);
+  if (!svg) {
+    svg = renderToStaticMarkup(createElement(categoryStyle(category).Icon, { size: 14, strokeWidth: 2.25, "aria-hidden": true }));
+    svgCache.set(category, svg);
+  }
+  return svg;
+}

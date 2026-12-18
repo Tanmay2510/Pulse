@@ -5,12 +5,12 @@ import { useMediaQuery } from "../lib/hooks";
 import { storage } from "../lib/storage";
 import { IconButton } from "../components/IconButton";
 import { BottomSheet, type Snap } from "../earth/BottomSheet";
-import { FilterControls, QuakeSearch } from "../earth/Controls";
+import { CategoryChips, FilterControls, QuakeSearch } from "../earth/Controls";
 import { EventDetails } from "../earth/EventDetails";
 import { EventList } from "../earth/EventList";
 import { Ticker } from "../earth/Ticker";
-import { biggest, filterEvents, type Filters } from "../earth/data";
-import { useEvent, useQuakes } from "../earth/useQuakes";
+import { biggest, combineEvents, countByCategory, filterEvents, filterNatural, type Filters } from "../earth/data";
+import { useEarthEvents, useEvent } from "../earth/useQuakes";
 import { latOf, lonOf, type ApiEvent } from "../earth/types";
 import type { EarthGlobeHandle, Ripple } from "../earth/EarthGlobe";
 
@@ -18,7 +18,7 @@ import type { EarthGlobeHandle, Ripple } from "../earth/EarthGlobe";
 const EarthGlobe = lazy(() => import("../earth/EarthGlobe"));
 
 const FILTERS_KEY = "ep-earth-filters";
-const DEFAULT_FILTERS: Filters = { window: "24h", minMagnitude: 0 };
+const DEFAULT_FILTERS: Filters = { window: "24h", minMagnitude: 0, hidden: [] };
 
 function loadFilters(): Filters {
   try {
@@ -26,6 +26,7 @@ function loadFilters(): Filters {
     return {
       window: saved?.window === "1h" || saved?.window === "7d" ? saved.window : "24h",
       minMagnitude: typeof saved?.minMagnitude === "number" ? Math.min(Math.max(saved.minMagnitude, 0), 7) : 0,
+      hidden: Array.isArray(saved?.hidden) ? saved.hidden.filter((c): c is string => typeof c === "string").slice(0, 30) : [],
     };
   } catch {
     return DEFAULT_FILTERS;
@@ -66,13 +67,12 @@ export function LiveEarthPage() {
     return () => clearInterval(timer);
   }, []);
 
-  // --- Live arrivals: a ripple on the globe and a "NEW" tag in the list --------------------
+  // --- Live arrivals: a ripple on the globe (quakes) and a "NEW" tag in the list ------------
   const onArrival = useCallback(
     (event: ApiEvent) => {
-      if (event.category !== "earthquakes") return;
       setNow(Date.now());
       const key = `${event.id}:${Date.now()}`;
-      if (!reducedMotion) {
+      if (!reducedMotion && event.category === "earthquakes") {
         setRipples((current) => [...current, { key, lat: latOf(event), lng: lonOf(event), magnitude: event.magnitude }]);
         setTimeout(() => setRipples((current) => current.filter((r) => r.key !== key)), 2500);
       }
@@ -90,12 +90,25 @@ export function LiveEarthPage() {
     [reducedMotion],
   );
 
-  const query = useQuakes(onArrival);
+  const { quakes: query, natural: naturalQuery } = useEarthEvents(onArrival);
   const quakes = useMemo(() => (query.data?.events ?? []).filter((e) => e.category === "earthquakes"), [query.data]);
-  const visible = useMemo(() => filterEvents(quakes, filters, now), [quakes, filters, now]);
+  const natural = useMemo(() => naturalQuery.data?.events ?? [], [naturalQuery.data]);
+  const visibleQuakes = useMemo(() => filterEvents(quakes, filters, now), [quakes, filters, now]);
+  const visibleNatural = useMemo(() => filterNatural(natural, filters.hidden, now), [natural, filters.hidden, now]);
+  const visible = useMemo(() => combineEvents(visibleQuakes, visibleNatural), [visibleQuakes, visibleNatural]);
+  // Chip counts ignore the chips themselves, so a switched-off kind still shows how many there are.
+  const counts = useMemo(
+    () => countByCategory([...filterEvents(quakes, { ...filters, hidden: [] }, now), ...filterNatural(natural, [], now)]),
+    [quakes, natural, filters, now],
+  );
+  const toggleCategory = (category: string) =>
+    setFilters({
+      ...filters,
+      hidden: filters.hidden.includes(category) ? filters.hidden.filter((c) => c !== category) : [...filters.hidden, category],
+    });
 
-  // --- Selection lives in the URL (?event=usgs:…), so a link can open a quake directly -----
-  const known = quakes.find((e) => e.id === selectedId);
+  // --- Selection lives in the URL (?event=usgs:…), so a link can open an event directly -----
+  const known = quakes.find((e) => e.id === selectedId) ?? natural.find((e) => e.id === selectedId);
   const fetched = useEvent(selectedId, known);
   const selected: ApiEvent | null = known ?? fetched.data ?? null;
   const hovered = hover.id ? visible.find((e) => e.id === hover.id) ?? null : null;
@@ -141,7 +154,7 @@ export function LiveEarthPage() {
   useEffect(() => {
     if (aimed.current || !globeReady || selectedId || quakes.length === 0) return;
     aimed.current = true;
-    const target = biggest(filterEvents(quakes, { window: "24h", minMagnitude: 0 }));
+    const target = biggest(filterEvents(quakes, { window: "24h", minMagnitude: 0, hidden: [] }));
     if (target) globeRef.current?.showOverview(Math.max(-35, Math.min(35, latOf(target))), lonOf(target));
   }, [globeReady, quakes, selectedId]);
 
@@ -160,16 +173,26 @@ export function LiveEarthPage() {
   const onGlobeHover = useCallback((id: string | null) => setHover({ id, fromGlobe: true }), []);
 
   // --- Panel contents (shared by desktop, tablet and phone layouts) ------------------------
+  const summary = `${visibleQuakes.length.toLocaleString()} quakes (${WINDOW_LABEL[filters.window]}) · ${visibleNatural.length.toLocaleString()} natural`;
   const header = (
     <div className="space-y-3 border-b border-border p-4">
       <div className="flex items-baseline justify-between gap-2">
-        <h1 className="text-base font-semibold">Earthquakes</h1>
-        <p className="text-sm text-muted" aria-live="polite">
-          {visible.length.toLocaleString()} in the {WINDOW_LABEL[filters.window]}
+        <h1 className="text-base font-semibold">Live events</h1>
+        <p className="text-right text-sm text-muted" aria-live="polite">
+          {summary}
         </p>
       </div>
       <QuakeSearch events={visible} onPick={select} />
+      <CategoryChips counts={counts} hidden={filters.hidden} onToggle={toggleCategory} />
       <FilterControls filters={filters} onChange={setFilters} />
+      {naturalQuery.isError && (
+        <p role="status" className="text-xs text-muted">
+          Natural events couldn't load right now.{" "}
+          <button type="button" className="font-medium text-accent underline-offset-2 hover:underline" onClick={() => naturalQuery.refetch()}>
+            Try again
+          </button>
+        </p>
+      )}
     </div>
   );
 
@@ -181,7 +204,7 @@ export function LiveEarthPage() {
   } else if (query.isError) {
     body = (
       <div role="alert" className="p-6 text-center">
-        <p className="font-medium">Couldn't load earthquakes.</p>
+        <p className="font-medium">Couldn't load events.</p>
         <p className="mt-1 text-sm text-muted">{query.error.message}</p>
         <button
           type="button"
@@ -195,8 +218,8 @@ export function LiveEarthPage() {
   } else if (visible.length === 0) {
     body = (
       <div className="p-6 text-center">
-        <p className="font-medium">No quakes match these filters.</p>
-        <p className="mt-1 text-sm text-muted">Try a longer time window or a smaller minimum size.</p>
+        <p className="font-medium">Nothing matches these filters.</p>
+        <p className="mt-1 text-sm text-muted">Try turning more event types on, a longer time window or a smaller minimum size.</p>
         <button
           type="button"
           onClick={() => setFilters(DEFAULT_FILTERS)}
@@ -210,7 +233,7 @@ export function LiveEarthPage() {
     body = (
       <EventList
         events={visible}
-        resetKey={`${filters.window}:${filters.minMagnitude}`}
+        resetKey={`${filters.window}:${filters.minMagnitude}:${filters.hidden.join(",")}`}
         highlightId={hover.id}
         followHighlight={hover.fromGlobe}
         newIds={newIds}
@@ -223,13 +246,14 @@ export function LiveEarthPage() {
   const globe = (
     <div
       role="img"
-      aria-label={`3D globe showing ${visible.length} earthquakes from the ${WINDOW_LABEL[filters.window]}. Use the list to browse them.`}
+      aria-label={`3D globe showing ${visibleQuakes.length} earthquakes from the ${WINDOW_LABEL[filters.window]} and ${visibleNatural.length} open natural events. Use the list to browse them.`}
       className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,#0b1630_0%,#03060d_70%)]"
     >
       <Suspense fallback={<GlobePlaceholder />}>
         <EarthGlobe
           ref={globeRef}
-          events={visible}
+          events={visibleQuakes}
+          natural={visibleNatural}
           ripples={ripples}
           highlight={hovered ?? selected}
           lowPower={lowPower}
@@ -251,6 +275,10 @@ export function LiveEarthPage() {
       <a className="underline-offset-2 hover:underline" href="https://earthquake.usgs.gov/" target="_blank" rel="noreferrer">
         USGS
       </a>{" "}
+      · Natural events:{" "}
+      <a className="underline-offset-2 hover:underline" href="https://eonet.gsfc.nasa.gov/" target="_blank" rel="noreferrer">
+        NASA EONET
+      </a>{" "}
       · Imagery: NASA Blue Marble · Globe: react-globe.gl
     </p>
   );
@@ -266,13 +294,14 @@ export function LiveEarthPage() {
           </div>
         </div>
         <BottomSheet
-          label="Earthquake list"
+          label="Event list"
           snap={snap}
           onSnapChange={setSnap}
           peek={
             <p className="text-center text-sm">
-              <span className="font-semibold">{visible.length.toLocaleString()} quakes</span>{" "}
-              <span className="text-muted">in the {WINDOW_LABEL[filters.window]}</span>
+              <span className="font-semibold">{visibleQuakes.length.toLocaleString()} quakes</span>{" "}
+              <span className="text-muted">({WINDOW_LABEL[filters.window]})</span>
+              <span className="font-semibold"> · {visibleNatural.length.toLocaleString()} natural</span>
             </p>
           }
         >
@@ -287,7 +316,7 @@ export function LiveEarthPage() {
   // --- Tablet and desktop -------------------------------------------------------------------
   const panel = (
     <aside
-      aria-label="Earthquake list"
+      aria-label="Event list"
       className="flex h-full w-[380px] max-w-full shrink-0 flex-col border-l border-border bg-surface"
     >
       {!isDesktop && (
@@ -337,7 +366,7 @@ function GlobePlaceholder() {
 
 function ListSkeleton() {
   return (
-    <ul aria-busy="true" aria-label="Loading earthquakes" className="divide-y divide-border">
+    <ul aria-busy="true" aria-label="Loading events" className="divide-y divide-border">
       {Array.from({ length: 8 }, (_, i) => (
         <li key={i} className="flex items-center gap-3 px-4 py-3">
           <span className="h-8 w-12 animate-pulse rounded-md bg-surface-2 motion-reduce:animate-none" />

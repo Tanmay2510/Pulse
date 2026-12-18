@@ -41,7 +41,7 @@ Every shape the parts of Earth Pulse exchange: REST endpoints, live socket event
 
 | Method | Path | Auth | Query / Body → Response |
 |---|---|---|---|
-| GET | `/api/events` | 🔓 | `window=1h\|24h\|7d` (default 24h, by event `time`), `categories=a,b`, `minMagnitude`, `status=open\|all` (default all), `limit` 1–5000 (default 2000) → `{events: GeoEventDoc[], generatedAt}`, newest first, cached 15 s |
+| GET | `/api/events` | 🔓 | `window=1h\|24h\|7d\|30d` (default 24h), `by=time\|updated` (default `time` = when it started; `updated` = latest update, for ongoing natural events, F5), `categories=a,b`, `minMagnitude`, `status=open\|all` (default all), `limit` 1–5000 (default 2000) → `{events: GeoEventDoc[], generatedAt}`, newest first, cached 15 s |
 | GET | `/api/events/near` | 🔓 | `lat, lon, radiusKm` 1–2000 (default 300), `window` (default 7d), `categories`, `minMagnitude`, `limit` ≤1000 → `{events: (GeoEventDoc & {distanceKm})[], generatedAt}`, nearest first (MongoDB `$geoNear` on the 2dsphere index), cached 15 s |
 | GET | `/api/events/:id` | 🔓 | → `{event: GeoEventDoc}` (with `revisions`); `404` if unknown. Ids contain a colon, e.g. `/api/events/usgs:us7000u727` |
 | GET | `/api/stats` | 🔓 | → `{topQuakes24h[], countsByCategory: {"24h": {…}, "7d": {…}}, quakesPerHour24h[], generatedAt}` (F12) |

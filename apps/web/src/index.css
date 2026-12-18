@@ -168,3 +168,27 @@ body {
     animation: none;
   }
 }
+
+/* F5: natural-event markers on the globe (category colour + icon). */
+.ep-cat {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 9999px;
+  border: 1.5px solid rgb(255 255 255 / 0.9);
+  color: #0f172a;
+  box-shadow: 0 1px 6px rgb(0 0 0 / 0.45);
+  cursor: pointer;
+  pointer-events: auto;
+  transition: transform 0.15s;
+}
+.ep-cat:hover {
+  transform: scale(1.25);
+}
+@media (prefers-reduced-motion: reduce) {
+  .ep-cat {
+    transition: none;
+  }
+}

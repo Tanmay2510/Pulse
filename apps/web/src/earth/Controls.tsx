@@ -2,9 +2,9 @@ import { useId, useMemo, useState, type KeyboardEvent } from "react";
 import { Slider } from "radix-ui";
 import { Search } from "lucide-react";
 import { cn } from "../lib/cn";
-import { placeOf, searchEvents, type Filters } from "./data";
+import { activityTime, placeOf, searchEvents, type Filters } from "./data";
 import { formatMagnitude, relativeTime } from "./format";
-import { quakeColor } from "./style";
+import { CATEGORY_STYLE, categoryStyle, eventColor } from "./categories";
 import type { ApiEvent, TimeWindow } from "./types";
 
 const WINDOWS: Array<{ value: TimeWindow; label: string }> = [
@@ -13,12 +13,63 @@ const WINDOWS: Array<{ value: TimeWindow; label: string }> = [
   { value: "7d", label: "7d" },
 ];
 
-/** Time window + minimum magnitude. Changing them filters instantly (no reload). */
+/**
+ * Category filter chips (F5): multi-select toggle buttons, one per kind of event on the globe,
+ * with how many there are. Pressed = shown.
+ */
+export function CategoryChips({
+  counts,
+  hidden,
+  onToggle,
+}: {
+  counts: Record<string, number>;
+  hidden: string[];
+  onToggle(category: string): void;
+}) {
+  // Earthquakes first, then the others in the style table's order; only kinds we actually have
+  // (plus any that are switched off, so they can be switched back on).
+  const order = Object.keys(CATEGORY_STYLE);
+  const categories = Object.keys({ earthquakes: 0, ...counts, ...Object.fromEntries(hidden.map((h) => [h, 0])) }).sort(
+    (a, b) => (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99),
+  );
+  return (
+    <div role="group" aria-label="Show event types" className="ep-no-scrollbar -mx-1 flex gap-1.5 overflow-x-auto px-1 pb-0.5">
+      {categories.map((category) => {
+        const { label, color, Icon } = categoryStyle(category);
+        const shown = !hidden.includes(category);
+        return (
+          <button
+            key={category}
+            type="button"
+            aria-pressed={shown}
+            onClick={() => onToggle(category)}
+            className={cn(
+              "inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 text-xs font-medium transition-colors",
+              shown ? "border-transparent bg-surface-2 text-fg" : "border-dashed border-border text-muted line-through",
+            )}
+          >
+            <span
+              className={cn("flex size-4 items-center justify-center rounded-full text-slate-950", !shown && "opacity-40")}
+              style={{ backgroundColor: color }}
+              aria-hidden
+            >
+              <Icon size={10} strokeWidth={2.5} />
+            </span>
+            {label}
+            <span className="text-muted">{(counts[category] ?? 0).toLocaleString()}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Time window + minimum magnitude (both for quakes). Changing them filters instantly (no reload). */
 export function FilterControls({ filters, onChange }: { filters: Filters; onChange(next: Filters): void }) {
   const sliderLabel = useId();
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-      <div role="radiogroup" aria-label="Time window" className="inline-flex rounded-lg border border-border p-0.5">
+      <div role="radiogroup" aria-label="Quake time window" className="inline-flex rounded-lg border border-border p-0.5">
         {WINDOWS.map((option) => {
           const active = filters.window === option.value;
           return (
@@ -41,7 +92,7 @@ export function FilterControls({ filters, onChange }: { filters: Filters; onChan
 
       <div className="flex min-w-44 flex-1 items-center gap-3">
         <span id={sliderLabel} className="shrink-0 text-xs text-muted">
-          {filters.minMagnitude > 0 ? `M${filters.minMagnitude.toFixed(1)}+` : "All sizes"}
+          {filters.minMagnitude > 0 ? `Quakes M${filters.minMagnitude.toFixed(1)}+` : "All quake sizes"}
         </span>
         <Slider.Root
           aria-labelledby={sliderLabel}
@@ -56,7 +107,7 @@ export function FilterControls({ filters, onChange }: { filters: Filters; onChan
             <Slider.Range className="absolute h-full rounded-full bg-accent" />
           </Slider.Track>
           <Slider.Thumb
-            aria-label="Minimum magnitude"
+            aria-label="Minimum quake magnitude"
             className="block size-5 rounded-full border-2 border-accent bg-surface shadow focus-visible:ring-2 focus-visible:ring-accent/40"
           />
         </Slider.Root>
@@ -65,7 +116,7 @@ export function FilterControls({ filters, onChange }: { filters: Filters; onChan
   );
 }
 
-/** Search the quakes currently shown, by place name, and fly to one. Keyboard: ↑ ↓ Enter Esc. */
+/** Search the events currently shown, by place or name, and fly to one. Keyboard: ↑ ↓ Enter Esc. */
 export function QuakeSearch({ events, onPick }: { events: ApiEvent[]; onPick(id: string): void }) {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
@@ -103,7 +154,7 @@ export function QuakeSearch({ events, onPick }: { events: ApiEvent[]; onPick(id:
       <input
         type="search"
         role="combobox"
-        aria-label="Search quakes by place"
+        aria-label="Search events by place or name"
         aria-expanded={showList}
         aria-controls={listId}
         aria-activedescendant={showList && results[active] ? `${listId}-${active}` : undefined}
@@ -123,11 +174,11 @@ export function QuakeSearch({ events, onPick }: { events: ApiEvent[]; onPick(id:
         <ul
           id={listId}
           role="listbox"
-          aria-label="Matching quakes"
+          aria-label="Matching events"
           className="absolute inset-x-0 top-11 z-30 max-h-72 overflow-y-auto rounded-xl border border-border bg-surface p-1 shadow-xl"
         >
           {results.length === 0 ? (
-            <li className="px-3 py-2 text-sm text-muted">No quakes match “{query.trim()}”.</li>
+            <li className="px-3 py-2 text-sm text-muted">Nothing matches “{query.trim()}”.</li>
           ) : (
             results.map((event, i) => (
               <li
@@ -145,10 +196,12 @@ export function QuakeSearch({ events, onPick }: { events: ApiEvent[]; onPick(id:
                   i === active && "bg-surface-2",
                 )}
               >
-                <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: quakeColor(event.magnitude) }} aria-hidden />
-                <span className="font-semibold">{formatMagnitude(event.magnitude)}</span>
+                <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: eventColor(event) }} aria-hidden />
+                <span className="shrink-0 font-semibold">
+                  {event.category === "earthquakes" ? formatMagnitude(event.magnitude) : categoryStyle(event.category).label}
+                </span>
                 <span className="min-w-0 flex-1 truncate">{placeOf(event)}</span>
-                <span className="shrink-0 text-xs text-muted">{relativeTime(event.time)}</span>
+                <span className="shrink-0 text-xs text-muted">{relativeTime(new Date(activityTime(event)).toISOString())}</span>
               </li>
             ))
           )}

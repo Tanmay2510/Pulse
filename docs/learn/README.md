@@ -16,7 +16,7 @@ A lesson is written **after** its feature is built and tested.
 | F2 | [The live earthquake pipeline](F2-earthquake-pipeline.md) | ✅ ready |
 | F3 | [The 3D Live Earth](F3-live-earth.md) | ✅ ready |
 | F4 | [Replaying history](F4-replayer.md) | ✅ ready |
-| F5 | NASA natural events | ⏳ after F5 |
+| F5 | [NASA natural events](F5-natural-events.md) | ✅ ready |
 | F6 | My Places | ⏳ after F6 |
 | F7 | Alerts and notifications | ⏳ after F7 |
 | F8 | Weather and air quality | ⏳ after F8 |

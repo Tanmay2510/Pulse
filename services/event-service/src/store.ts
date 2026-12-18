@@ -12,7 +12,7 @@ export async function saveEvent(
   event: GeoEvent,
   now: Date = new Date(),
 ): Promise<{ plan: UpsertPlan; doc: EventDoc | null }> {
-  const existing = await Event.findById(event.id, { sourceUpdatedAt: 1, magnitude: 1, title: 1 }).lean();
+  const existing = await Event.findById(event.id, { sourceUpdatedAt: 1, magnitude: 1, title: 1, status: 1 }).lean();
   const plan = planUpsert(existing, event);
 
   switch (plan.kind) {

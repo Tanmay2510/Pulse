@@ -18,6 +18,7 @@ Earth Pulse streams real earthquakes, wildfires, storms, volcanoes, floods, weat
 - **F2 (Live earthquake pipeline):** real earthquakes from USGS flow through Kafka into MongoDB and Redis, and are served at `/api/events`.
 - **F3 (3D Live Earth):** a real-time 3D globe with day and night, a week of quakes, search, filters, and a phone-friendly bottom sheet.
 - **F4 (Replay tool):** `npm run replay` replays famous past quake sequences (Japan 2024, Türkiye 2023) onto the live globe, fast-forwarded and labelled.
+- **F5 (NASA natural events):** wildfires, storms (with their paths), volcanoes and icebergs from NASA EONET on the globe, with filter chips.
 
 ## What it's built with
 

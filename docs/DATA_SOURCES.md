@@ -68,6 +68,10 @@ Earth Pulse uses only **free, public data feeds with no API keys**. Every endpoi
   - Events missing from the open list on the next poll → published once with `status: "closed"`
 - **Dedup key:** `dedup:eonet:{id}:{geometryCount}:{lastDate}`.
 - **Credit:** "Natural events: NASA EONET".
+- **As built (F5, 2026-12-19):**
+  - `days=30` means "open events with an observation in the last 30 days". So an event can drop out of the list because NASA closed it **or** because it went quiet for 30 days; either way we publish it once as `closed`. If it comes back, it's published as open again.
+  - If NASA ever returns an empty list, nothing is closed that time (more likely a hiccup than everything ending at once).
+  - Seen on 2026-12-19: 37 open events: 20 wildfires (sizes in acres), 11 icebergs (`seaLakeIce`, in NM²), 4 volcanoes (no size), 2 storms (wind in kts, e.g. Tropical Cyclone Yani with 21 positions). All were Points; Polygon handling is covered by tests.
 
 ## Open-Meteo forecast, air quality and geocoding (F6, F8, F9)
 

@@ -86,6 +86,11 @@ Built with `react-globe.gl` and lazy-loaded so the first page paint is fast.
   - On phones the globe shifts up while the bottom sheet covers part of it.
   - The selected quake is in the URL (`/?event=<id>`), so links can open it directly.
   - Points are merged only above 4,000, to keep hover and click.
+- **As built in F5:**
+  - Natural events are HTML markers (a coloured circle with the category's lucide icon). Storm tracks are paths that fade from white (oldest) to the category colour (newest).
+  - Natural events are ongoing, so the quake time window doesn't apply to them: they show while open (updated in the last 30 days). The list mixes both, latest activity first.
+  - Category chips are toggle buttons (`aria-pressed`) with counts; a switched-off kind stays as a dashed, struck-through chip so it can be switched back on. Remembered with the other filters.
+  - The globe's wrapper uses `isolation: isolate`, because the marker library gives every marker its own z-index; without it, markers drew over the tablet panel.
 
 ## 4. Pages and their interactions
 

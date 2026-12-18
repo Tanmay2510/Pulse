@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { GeoEvent } from "@earth-pulse/common";
 import {
+  activeUntil,
   fitsRedisGeo,
   isActive,
   isRankableQuake,
@@ -59,6 +60,54 @@ describe("planUpsert", () => {
   it("just touches the same version seen again, and ignores older versions", () => {
     expect(planUpsert(stored(), quake)).toEqual({ kind: "touch" });
     expect(planUpsert(stored(), { ...quake, sourceUpdatedAt: "2026-12-18T10:00:00.000Z" })).toEqual({ kind: "stale" });
+  });
+});
+
+describe("closing and re-opening (F5)", () => {
+  const storm: GeoEvent = {
+    ...quake,
+    id: "eonet:EONET_27088",
+    source: "eonet",
+    externalId: "EONET_27088",
+    category: "severeStorms",
+    title: "Tropical Cyclone Yani",
+    magnitude: 50,
+    magnitudeUnit: "kts",
+    track: [
+      [-171.5, -7.7],
+      [-169.7, -7.8],
+    ],
+  };
+  const storedStorm = (status: "open" | "closed") => ({ ...stored({ ...storm }), status });
+
+  it("treats the same version with a new status as a real change", () => {
+    expect(planUpsert(storedStorm("open"), { ...storm, status: "closed" })).toEqual({ kind: "update" });
+    expect(planUpsert(storedStorm("closed"), { ...storm, status: "open" })).toEqual({ kind: "update" });
+    expect(planUpsert(storedStorm("open"), storm)).toEqual({ kind: "touch" });
+  });
+
+  it("keeps natural events active for 30 days after their latest update, and never when closed", () => {
+    const updated = Date.parse(storm.sourceUpdatedAt);
+    expect(activeUntil(storm)).toBe(updated + 30 * 24 * 3600_000);
+    const oldStart = { ...storm, time: "2026-11-01T00:00:00.000Z" }; // started 7 weeks ago, still updated today
+    expect(isActive(oldStart, now)).toBe(true);
+    expect(isActive({ ...storm, sourceUpdatedAt: "2026-11-01T00:00:00.000Z" }, now)).toBe(false);
+    expect(activeUntil({ ...storm, status: "closed" })).toBeNull();
+    expect(activeUntil(quake)).toBe(Date.parse(quake.time) + 7 * 24 * 3600_000);
+  });
+
+  it("stores a storm's track as a GeoJSON LineString", () => {
+    expect(toStoredFields(storm, new Date(now)).track).toEqual({ type: "LineString", coordinates: storm.track });
+  });
+
+  it("can filter by latest update instead of start time", () => {
+    const q = listQuerySchema.parse({ window: "30d", by: "updated", status: "open", categories: "wildfires,severeStorms" });
+    expect(mongoFilter(q, now)).toEqual({
+      sourceUpdatedAt: { $gte: new Date(now - 30 * 24 * 3600_000) },
+      category: { $in: ["wildfires", "severeStorms"] },
+      status: "open",
+    });
+    expect(listQuerySchema.parse({}).by).toBe("time");
   });
 });
 

@@ -26,7 +26,7 @@ import {
 } from "@earth-pulse/common";
 import { eventModel } from "./model";
 import { saveEvent } from "./store";
-import { updateViews } from "./views";
+import { migrateViews, trimViews, updateViews } from "./views";
 import { listQuerySchema, mongoFilter, nearQuerySchema, toApi } from "./logic";
 
 const SERVICE = "event-service";
@@ -55,6 +55,10 @@ async function main() {
     await redis.set(key, JSON.stringify(value), "EX", CACHE_SECONDS);
     return value;
   }
+
+  const migrated = await migrateViews(redis);
+  if (migrated) logger.info({ migrated }, "moved active-event view to until:events:active");
+  await trimViews(redis, Date.now());
 
   // --- Kafka: file every event ------------------------------------------------------------
   const consumer = await runConsumer({

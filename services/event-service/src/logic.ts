@@ -7,7 +7,7 @@ import type { EventDoc, Revision } from "./model";
  */
 
 const HOUR = 60 * 60 * 1000;
-export const WINDOWS = { "1h": HOUR, "24h": 24 * HOUR, "7d": 7 * 24 * HOUR } as const;
+export const WINDOWS = { "1h": HOUR, "24h": 24 * HOUR, "7d": 7 * 24 * HOUR, "30d": 30 * 24 * HOUR } as const;
 export type Window = keyof typeof WINDOWS;
 
 /** What to do with an incoming event, given what we already stored. */
@@ -18,7 +18,7 @@ export type UpsertPlan =
   | { kind: "stale" }; // older than what we have (arrived late): ignore it
 
 export function planUpsert(
-  existing: Pick<EventDoc, "sourceUpdatedAt" | "magnitude" | "title"> | null,
+  existing: (Pick<EventDoc, "sourceUpdatedAt" | "magnitude" | "title"> & { status?: EventDoc["status"] }) | null,
   incoming: GeoEvent,
 ): UpsertPlan {
   const incomingAt = new Date(incoming.sourceUpdatedAt);
@@ -31,7 +31,10 @@ export function planUpsert(
 
   const existingAt = existing.sourceUpdatedAt.getTime();
   if (incomingAt.getTime() < existingAt) return { kind: "stale" };
-  if (incomingAt.getTime() === existingAt) return { kind: "touch" };
+  if (incomingAt.getTime() === existingAt) {
+    // Same version, but it closed (or re-opened): that's a real change (F5, EONET).
+    return existing.status && existing.status !== incoming.status ? { kind: "update" } : { kind: "touch" };
+  }
 
   // Keep a history entry only when something people care about changed.
   const changed = existing.magnitude !== incoming.magnitude || existing.title !== incoming.title;
@@ -111,7 +114,9 @@ const csv = z
   .pipe(z.array(z.string().max(40)).max(KNOWN_CATEGORIES.length + 10));
 
 export const listQuerySchema = z.object({
-  window: z.enum(["1h", "24h", "7d"]).default("24h"),
+  window: z.enum(["1h", "24h", "7d", "30d"]).default("24h"),
+  /** Which time the window looks at: when it started (`time`) or its latest update (`updated`, for ongoing events). */
+  by: z.enum(["time", "updated"]).default("time"),
   categories: csv,
   minMagnitude: z.coerce.number().min(-2).max(10).optional(),
   status: z.enum(["open", "all"]).default("all"),
@@ -130,11 +135,11 @@ export const nearQuerySchema = z.object({
 
 /** Turns list filters into a MongoDB query. */
 export function mongoFilter(
-  q: { window: Window; categories: string[]; minMagnitude?: number; status?: "open" | "all" },
+  q: { window: Window; by?: "time" | "updated"; categories: string[]; minMagnitude?: number; status?: "open" | "all" },
   now: number,
 ) {
   return {
-    time: { $gte: new Date(now - WINDOWS[q.window]) },
+    [q.by === "updated" ? "sourceUpdatedAt" : "time"]: { $gte: new Date(now - WINDOWS[q.window]) },
     ...(q.categories.length ? { category: { $in: q.categories } } : {}),
     ...(q.minMagnitude === undefined ? {} : { magnitude: { $gte: q.minMagnitude } }),
     ...(q.status === "open" ? { status: "open" as const } : {}),
@@ -151,9 +156,22 @@ export function isRankableQuake(event: GeoEvent, now: number): boolean {
   );
 }
 
-/** Is this event current enough for the "active events" GEO set (open, last 7 days, not a replay)? */
+/**
+ * Until when does this event count as "active" (in the GEO set)? Not a replay, and open:
+ *   quakes: 7 days after they happened
+ *   ongoing natural events (F5): 30 days after their latest update
+ * Returns null if it isn't active at all.
+ */
+export function activeUntil(event: GeoEvent): number | null {
+  if (event.replay || event.status !== "open") return null;
+  return event.category === "earthquakes"
+    ? Date.parse(event.time) + WINDOWS["7d"]
+    : Date.parse(event.sourceUpdatedAt) + WINDOWS["30d"];
+}
+
 export function isActive(event: GeoEvent, now: number): boolean {
-  return !event.replay && event.status === "open" && now - Date.parse(event.time) <= WINDOWS["7d"];
+  const until = activeUntil(event);
+  return until !== null && until > now;
 }
 
 /** Redis GEO sets can't store points too close to the poles. */

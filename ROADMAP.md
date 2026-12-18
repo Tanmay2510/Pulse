@@ -11,7 +11,7 @@ We build **one feature at a time**. Each feature goes **Build → Test → Teach
 | F2 | Live earthquake pipeline (USGS → Kafka → Mongo) | F1 | ✅ | ✅ | ✅ [lesson](docs/learn/F2-earthquake-pipeline.md) |
 | F3 | 3D Live Earth (earthquakes) | F2 | ✅ | ✅ | ✅ [lesson](docs/learn/F3-live-earth.md) |
 | F4 | Replay tool (historic quakes on demand) | F2 | ✅ | ✅ | ✅ [lesson](docs/learn/F4-replayer.md) |
-| F5 | NASA natural events (fires, storms, volcanoes…) | F2, F3 | ☐ | ☐ | ☐ |
+| F5 | NASA natural events (fires, storms, volcanoes…) | F2, F3 | ✅ | ✅ | ✅ [lesson](docs/learn/F5-natural-events.md) |
 | F6 | My Places | F1, F3 | ☐ | ☐ | ☐ |
 | F7 | Alerts and notifications | F2, F6 | ☐ | ☐ | ☐ |
 | F8 | Weather and air quality | F6, F7 | ☐ | ☐ | ☐ |
@@ -21,7 +21,7 @@ We build **one feature at a time**. Each feature goes **Build → Test → Teach
 | F12 | Stats and timeline | F2, F3 | ☐ | ☐ | ☐ |
 | F13 | Production polish (Docker images, audit, docs) | F0–F12 | ☐ | ☐ | ☐ |
 
-Mark a box by replacing `☐` with `✅`. **Current status: F0–F4 done (2026-12-19). Next up is F5.**
+Mark a box by replacing `☐` with `✅`. **Current status: F0–F5 done (2026-12-19). Next up is F6.**
 
 ## How each feature gets built
 
@@ -137,3 +137,17 @@ Add a dated line whenever something changes from the plan.
     - `--clear` removed 352 replays; a reload showed none. Unknown scenario and bad speed exit with code 1. `DELETE /internal/replays` without the token → 401; through the gateway (including `..` tricks) → 401.
   - Not confirmed: Ctrl+C stopping a replay. Git Bash on Windows can't send a real Ctrl+C to another program, so it's left for the user to try (lesson step 4).
 - 2026-12-19 (**AI stack decision**): the AI features (F9–F11) will use **LangGraph.js + LangChain.js** (Claude `claude-opus-5-5` via `@langchain/anthropic`) and **Hugging Face** embeddings (`Xenova/all-MiniLM-L6-v2` via transformers.js, run locally) instead of Claude Managed Agents. Why: the user wants to learn (and show) how an agent works inside; we run the agent loop ourselves, with a MongoDB checkpointer for resume and LangGraph interrupts for approvals.
+- 2026-12-19 (**F5 built**):
+  - New: EONET poller in ingest-service (every 10 min, same leader lock as USGS); normalizer in `packages/common/src/sources/eonet.ts`; category markers, storm paths and filter chips on the globe.
+  - Changes from the plan:
+    - Natural events don't use the quake time window (a wildfire may have started weeks ago). The web loads them with a new query, `/api/events?window=30d&by=updated&status=open`, and shows them while open.
+    - To detect closing, ingest keeps `eonet:open` (id → last event). Closing reuses the latest version's date, so event-service treats "same version, new status" as a real change (`planUpsert`). An empty EONET answer never closes anything.
+    - Redis `time:events:active` became `until:events:active` (score = expiry time), because natural events stay active 30 days after their latest update. Migrated automatically on start; afterwards the set held 1,979 entries (the week's quakes plus 37 natural events) and the old key was gone.
+  - Bugs found in the browser and fixed: storm paths too faint on the ocean; details buttons squashed in the narrow panel; markers behind the Earth could still be clicked; **globe markers drew over the tablet slide-over panel** (fixed with `isolation: isolate` on the globe).
+  - Tested:
+    - 169 Vitest tests green (31 new), type check clean.
+    - Live feed: 37 open events stored (20 wildfires, 11 icebergs, 4 volcanoes, 2 storms); `/api/sources` shows `eonet` healthy; all 37 in the active GEO set.
+    - Desktop: 37 markers with distinct icons; chips hide and show kinds instantly (list and count follow, choice saved); Tropical Cyclone Yani opens with a 21-position path, wind 35 kts, JTWC source link, URL `?event=eonet:EONET_27088`.
+    - Live: a fake storm (`eonet:ep-demo-f5-storm`) appeared without a reload; its update grew the path from 3 to 4 positions and moved the marker; the closed version removed it from the globe, list and ticker and from Redis. Deleted afterwards.
+    - Phone 375: globe + markers, peek sheet "9 quakes · 26 natural", no horizontal scroll. Tablet 768: no horizontal scroll, no markers over the panel.
+  - Not confirmed: a real NASA closing (none happened during testing; covered by tests and the fake storm), and a real Polygon event (none in the feed today; covered by tests).

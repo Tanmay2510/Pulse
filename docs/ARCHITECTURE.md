@@ -110,11 +110,12 @@ Redis runs on host port **6380**. TTL means the key deletes itself after that ti
 | `refresh:{sha256(token)}` | string → userId | 30 d | auth-service | Refresh tokens: only a SHA-256 hash is stored; read-and-deleted (`GETDEL`) on use, so each works once (rotation) |
 | `deny:jti:{jti}` | string | ≤ 15 min | auth-service (gateway reads) | Logged-out access tokens |
 | `lock:ingest:leader` | string | 90 s (renewed) | ingest-service | Only one poller instance at a time |
-| `dedup:{source}:{externalId}:{version}` | string | 8 d | ingest-service | Publish only new or changed events (longer than the weekly backfill) |
+| `dedup:{source}:{externalId}:{version}` | string | 8 d (USGS), 45 d (EONET) | ingest-service | Publish only new or changed events. USGS version = `updated`; EONET version = `{observations}:{latestDate}` |
+| `eonet:open` | hash eventId → GeoEvent JSON | — | ingest-service | EONET events last seen as open, so one that disappears from NASA's list is published once as `closed` (F5) |
 | `source:{usgs\|eonet\|open-meteo}` | hash | — | ingest-service | Source health: lastPollAt, lastOkAt, lastError, lastCount, emittedTotal |
 | `ingest:places` | hash placeId → {lat,lon} | — | ingest-service | Places to fetch weather for (built from `places.changes`) |
-| `geo:events:active` | GEO set | — | event-service | Open events from the last 7 days, for fast nearby lookups (points beyond ±85.05° latitude can't be stored and are skipped) |
-| `time:events:active` | sorted set (score = epoch ms) | — | event-service | Trims `geo:events:active` to 7 days |
+| `geo:events:active` | GEO set | — | event-service | Active events, for fast nearby lookups: open quakes from the last 7 days and open natural events updated in the last 30 days, never replays (points beyond ±85.05° latitude can't be stored and are skipped) |
+| `until:events:active` | sorted set (score = "active until", epoch ms) | — | event-service | Trims `geo:events:active` once each entry expires. Replaced F2's `time:events:active` (migrated automatically on start, F5) |
 | `rank:quakes:24h` | sorted set (score = magnitude) | — | event-service | Biggest quakes leaderboard |
 | `time:quakes:24h` | sorted set (score = epoch ms) | — | event-service | Trims the leaderboard to 24 h |
 | `cache:events:{hash}` | string (JSON) | 15 s | event-service | Cached list queries |
@@ -185,16 +186,16 @@ MongoDB runs on host port **27018**, with one database per service.
 earth-pulse/
   package.json · tsconfig.base.json · tsconfig.json · vitest.config.ts · docker-compose.yml · .env.example
   infra/kafka/create-topics.sh
-  packages/common/src/       config · logger · redis · mongo · geo · events/ · kafka/ · http/ · auth/jwt · sources/usgs (shared USGS normalizer, F4)
+  packages/common/src/       config · logger · redis · mongo · geo · events/ · kafka/ · http/ · auth/jwt · sources/{usgs,eonet} (normalizers, F4/F5)
   packages/common/test/      unit tests (Vitest)
   services/_template/        F0 learning example (port 4099)
   services/auth-service/     src/{index,app,users,token-store}.ts + test/
   services/gateway/          src/{index,app,policy,middleware,live}.ts + test/
-  services/ingest-service/   src/{index,poller,leader,health}.ts + test/ (uses the shared USGS normalizer)
+  services/ingest-service/   src/{index,poller,eonet-poller,leader,health}.ts + test/ (USGS every 60 s, EONET every 10 min)
   services/event-service/    src/{index,model,logic,store,views}.ts + test/ (replays: 24 h expireAt TTL, kept out of Redis views)
   tools/replayer/            src/{index,plan,scenarios}.ts + test/ (F4)
   apps/web/                  src/{main.tsx, auth/, live/, theme/, layout/, pages/, components/, lib/, earth/} + test/
-                             earth/ = the Live Earth globe: EarthGlobe, dayNightMaterial, sun, style, data, useQuakes, lists, sheet
+                             earth/ = the Live Earth globe: EarthGlobe, dayNightMaterial, sun, style, categories, data, useQuakes, lists, sheet
                              public/textures/ (copied by `npm run textures -w @earth-pulse/web`)
   docs/                      these docs + learn/ lessons
   --- still to come ---

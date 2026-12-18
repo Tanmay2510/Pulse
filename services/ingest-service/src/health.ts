@@ -4,6 +4,7 @@ import type { HealthStore } from "./poller";
 /** The sources this service polls, and how often (used to decide "healthy"). */
 export const SOURCES: Record<string, { cadenceSeconds: number }> = {
   usgs: { cadenceSeconds: 60 },
+  eonet: { cadenceSeconds: 600 },
 };
 
 export const sourceKey = (name: string) => `source:${name}`;

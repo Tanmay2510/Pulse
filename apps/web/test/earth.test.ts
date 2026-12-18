@@ -1,8 +1,22 @@
 import { describe, expect, it } from "vitest";
 import { subsolarPoint, sunDirection } from "../src/earth/sun";
 import { escapeHtml, overviewAltitude, quakeAltitude, quakeColor, quakeRadius, rippleRadius } from "../src/earth/style";
-import { biggest, filterEvents, isNewArrival, mergeEvent, placeOf, searchEvents, WINDOW_MS } from "../src/earth/data";
-import { formatCoords, formatMagnitude, relativeTime } from "../src/earth/format";
+import {
+  activityTime,
+  biggest,
+  combineEvents,
+  countByCategory,
+  filterEvents,
+  filterNatural,
+  isNewArrival,
+  mergeEvent,
+  mergeNatural,
+  placeOf,
+  searchEvents,
+  WINDOW_MS,
+} from "../src/earth/data";
+import { formatCoords, formatMagnitude, formatSize, relativeTime } from "../src/earth/format";
+import { NATURAL_CATEGORIES, categoryStyle, eventColor } from "../src/earth/categories";
 import type { ApiEvent } from "../src/earth/types";
 
 // --- Sun position ------------------------------------------------------------------------
@@ -140,13 +154,13 @@ describe("filters and search", () => {
   ];
 
   it("keeps only the chosen time window", () => {
-    expect(filterEvents(list, { window: "1h", minMagnitude: 0 }, now).map((e) => e.id)).toEqual(["a", "d"]);
-    expect(filterEvents(list, { window: "24h", minMagnitude: 0 }, now).map((e) => e.id)).toEqual(["a", "b", "d"]);
-    expect(filterEvents(list, { window: "7d", minMagnitude: 0 }, now)).toHaveLength(4);
+    expect(filterEvents(list, { window: "1h", minMagnitude: 0, hidden: [] }, now).map((e) => e.id)).toEqual(["a", "d"]);
+    expect(filterEvents(list, { window: "24h", minMagnitude: 0, hidden: [] }, now).map((e) => e.id)).toEqual(["a", "b", "d"]);
+    expect(filterEvents(list, { window: "7d", minMagnitude: 0, hidden: [] }, now)).toHaveLength(4);
   });
 
   it("applies the minimum magnitude, hiding quakes with no magnitude", () => {
-    expect(filterEvents(list, { window: "7d", minMagnitude: 4.5 }, now).map((e) => e.id)).toEqual(["b", "c"]);
+    expect(filterEvents(list, { window: "7d", minMagnitude: 4.5, hidden: [] }, now).map((e) => e.id)).toEqual(["b", "c"]);
   });
 
   it("searches place names, best matches first", () => {
@@ -173,5 +187,76 @@ describe("formatting", () => {
     expect(formatCoords(-152.01, -60.33)).toBe("60.33° S, 152.01° W");
     expect(formatMagnitude(4.25)).toBe("M 4.3");
     expect(formatMagnitude(undefined)).toBe("M ?");
+  });
+});
+
+// --- Natural events (F5) ------------------------------------------------------------------
+
+describe("natural events", () => {
+  const now = Date.parse("2026-12-18T12:00:00.000Z");
+  const day = 24 * 3600_000;
+  const natural = (id: string, category: string, updatedDaysAgo: number, extra: Partial<ApiEvent> = {}): ApiEvent => ({
+    id,
+    source: "eonet",
+    externalId: id,
+    category,
+    title: id,
+    time: new Date(now - 40 * day).toISOString(), // started long ago
+    sourceUpdatedAt: new Date(now - updatedDaysAgo * day).toISOString(),
+    lastSeenAt: new Date(now).toISOString(),
+    status: "open",
+    severity: "moderate",
+    location: { type: "Point", coordinates: [0, 0] },
+    details: {},
+    revisions: [],
+    ...extra,
+  });
+  const fire = natural("fire", "wildfires", 1);
+  const storm = natural("storm", "severeStorms", 0.1, { magnitude: 50, magnitudeUnit: "kts" });
+  const ice = natural("ice", "seaLakeIce", 3, { magnitude: 136, magnitudeUnit: "NM²" });
+  const stale = natural("stale", "wildfires", 45);
+  const closed = natural("closed", "volcanoes", 1, { status: "closed" });
+
+  it("shows open events updated in the last 30 days, whatever their start date, minus hidden kinds", () => {
+    const list = [fire, storm, ice, stale, closed];
+    expect(filterNatural(list, [], now).map((e) => e.id)).toEqual(["fire", "storm", "ice"]);
+    expect(filterNatural(list, ["seaLakeIce"], now).map((e) => e.id)).toEqual(["fire", "storm"]);
+  });
+
+  it("drops an event from the list as soon as it closes, and updates it in place otherwise", () => {
+    const list = [storm, fire];
+    expect(mergeNatural(list, { ...fire, status: "closed" }, now).map((e) => e.id)).toEqual(["storm"]);
+    const longer = { ...storm, sourceUpdatedAt: new Date(now).toISOString(), magnitude: 55 };
+    const merged = mergeNatural(list, longer, now);
+    expect(merged).toHaveLength(2);
+    expect(merged[0]).toMatchObject({ id: "storm", magnitude: 55 });
+  });
+
+  it("can switch quakes off with the chips", () => {
+    const q = { ...fire, id: "q", category: "earthquakes", time: new Date(now - 60_000).toISOString(), magnitude: 3 };
+    expect(filterEvents([q], { window: "1h", minMagnitude: 0, hidden: [] }, now)).toHaveLength(1);
+    expect(filterEvents([q], { window: "1h", minMagnitude: 0, hidden: ["earthquakes"] }, now)).toHaveLength(0);
+  });
+
+  it("orders quakes and natural events together by latest activity", () => {
+    const q = { ...fire, id: "q", category: "earthquakes", time: new Date(now - 2 * day).toISOString() };
+    expect(activityTime(storm)).toBe(Date.parse(storm.sourceUpdatedAt));
+    expect(activityTime(q)).toBe(Date.parse(q.time));
+    expect(combineEvents([q], [fire, storm, ice]).map((e) => e.id)).toEqual(["storm", "fire", "q", "ice"]);
+    expect(countByCategory([q, fire, stale, storm])).toEqual({ earthquakes: 1, wildfires: 2, severeStorms: 1 });
+  });
+
+  it("formats sizes in each event's own unit", () => {
+    expect(formatSize({ category: "earthquakes", magnitude: 4.31 })).toBe("M 4.3");
+    expect(formatSize({ category: "severeStorms", magnitude: 50, magnitudeUnit: "kts" }, "en")).toBe("50 kts");
+    expect(formatSize({ category: "wildfires", magnitude: 2166, magnitudeUnit: "acres" }, "en")).toBe("2,166 acres");
+    expect(formatSize({ category: "volcanoes" })).toBe("");
+  });
+
+  it("gives every kind a colour and a label, with a fallback for new kinds", () => {
+    expect(NATURAL_CATEGORIES).toContain("wildfires");
+    expect(NATURAL_CATEGORIES).not.toContain("earthquakes");
+    expect(eventColor(fire)).toBe("#ff6b35");
+    expect(categoryStyle("somethingNew")).toMatchObject({ label: "somethingNew", color: "#94a3b8" });
   });
 });

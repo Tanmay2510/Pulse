@@ -1,8 +1,9 @@
 import { memo, useEffect, useRef, useState } from "react";
 import { cn } from "../lib/cn";
 import { placeOf } from "./data";
-import { formatMagnitude, relativeTime } from "./format";
-import { quakeColor } from "./style";
+import { activityTime } from "./data";
+import { formatSize, relativeTime } from "./format";
+import { EventBadge, categoryStyle, isQuake } from "./categories";
 import type { ApiEvent } from "./types";
 
 const PAGE = 150;
@@ -20,8 +21,8 @@ interface Props {
 }
 
 /**
- * The accessible, non-3D way to browse quakes: newest first. Hovering or focusing a row
- * highlights its quake on the globe; clicking flies there and opens the details.
+ * The accessible, non-3D way to browse events (quakes and natural events), latest activity first. Hovering or focusing a row
+ * highlights it on the globe; clicking flies there and opens the details.
  */
 export function EventList({ events, resetKey, highlightId, followHighlight, newIds, onHover, onSelect }: Props) {
   const [shown, setShown] = useState(PAGE);
@@ -37,7 +38,7 @@ export function EventList({ events, resetKey, highlightId, followHighlight, newI
   const visible = events.slice(0, shown);
   return (
     <div>
-      <ul aria-label="Earthquakes, newest first" className="divide-y divide-border">
+      <ul aria-label="Events, latest first" className="divide-y divide-border">
         {visible.map((event) => (
           <li key={event.id}>
             <Row
@@ -84,7 +85,11 @@ const Row = memo(function Row({
   onHover(id: string | null): void;
   onSelect(id: string): void;
 }) {
+  const quake = isQuake(event);
   const depth = typeof event.details.depthKm === "number" ? `${Math.round(event.details.depthKm)} km deep` : null;
+  // Natural events are ongoing: show when they were last updated, their size and their kind.
+  const extra = quake ? depth : [formatSize(event), categoryStyle(event.category).label].filter(Boolean).join(" · ");
+  const when = quake ? relativeTime(event.time) : `updated ${relativeTime(new Date(activityTime(event)).toISOString())}`;
   return (
     <button
       ref={buttonRef}
@@ -100,17 +105,12 @@ const Row = memo(function Row({
         isNew && "ep-flash",
       )}
     >
-      <span
-        className="flex h-8 w-12 shrink-0 items-center justify-center rounded-md text-xs font-bold text-slate-950"
-        style={{ backgroundColor: quakeColor(event.magnitude) }}
-      >
-        {formatMagnitude(event.magnitude).replace("M ", "")}
-      </span>
+      <EventBadge event={event} />
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm font-medium">{placeOf(event)}</span>
         <span className="block text-xs text-muted">
-          {relativeTime(event.time)}
-          {depth && ` · ${depth}`}
+          {when}
+          {extra && ` · ${extra}`}
           {isNew && <span className="ml-1.5 rounded bg-accent/20 px-1 text-[10px] font-semibold text-accent">NEW</span>}
           {event.replay && (
             <span className="ml-1.5 rounded bg-violet-500/20 px-1 text-[10px] font-semibold text-violet-700 dark:text-violet-300">

@@ -28,6 +28,14 @@ export function formatCoords(lon: number, lat: number): string {
   return `${Math.abs(lat).toFixed(2)}° ${ns}, ${Math.abs(lon).toFixed(2)}° ${ew}`;
 }
 
+/** How big it is, in its own unit: "M 4.3" (quake), "35 kts" (storm wind), "2,166 acres" (fire). Empty if unknown. */
+export function formatSize(event: { category: string; magnitude?: number; magnitudeUnit?: string }, locale?: string): string {
+  if (event.category === "earthquakes") return formatMagnitude(event.magnitude);
+  if (event.magnitude === undefined) return "";
+  const value = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(event.magnitude);
+  return event.magnitudeUnit ? `${value} ${event.magnitudeUnit}` : value;
+}
+
 /** "M 4.3" or "M ?" when unknown. */
 export function formatMagnitude(magnitude: number | undefined): string {
   return magnitude === undefined ? "M ?" : `M ${magnitude.toFixed(1)}`;

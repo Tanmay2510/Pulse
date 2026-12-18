@@ -1,0 +1,212 @@
+{
+  "title": "EONET Events (trimmed for tests)",
+  "events": [
+    {
+      "id": "EONET_27088",
+      "title": "Tropical Cyclone Yani",
+      "description": null,
+      "link": "https://eonet.gsfc.nasa.gov/api/v3/events/EONET_27088",
+      "closed": null,
+      "categories": [
+        {
+          "id": "severeStorms",
+          "title": "Severe Storms"
+        }
+      ],
+      "sources": [
+        {
+          "id": "JTWC",
+          "url": "https://www.metoc.navy.mil/jtwc/products/sh0727.tcw"
+        }
+      ],
+      "geometry": [
+        {
+          "magnitudeValue": 35,
+          "magnitudeUnit": "kts",
+          "date": "2026-12-11T18:00:00Z",
+          "type": "Point",
+          "coordinates": [
+            -171.5,
+            -7.7
+          ]
+        },
+        {
+          "magnitudeValue": 40,
+          "magnitudeUnit": "kts",
+          "date": "2026-12-12T00:00:00Z",
+          "type": "Point",
+          "coordinates": [
+            -171.1,
+            -7.6
+          ]
+        },
+        {
+          "magnitudeValue": 40,
+          "magnitudeUnit": "kts",
+          "date": "2026-12-12T06:00:00Z",
+          "type": "Point",
+          "coordinates": [
+            -170.4,
+            -7.7
+          ]
+        },
+        {
+          "magnitudeValue": 50,
+          "magnitudeUnit": "kts",
+          "date": "2026-12-12T12:00:00Z",
+          "type": "Point",
+          "coordinates": [
+            -169.7,
+            -7.8
+          ]
+        }
+      ]
+    },
+    {
+      "id": "EONET_27297",
+      "title": "Prescribed Fire TPR Texas Point RX, Jefferson, Texas",
+      "description": null,
+      "link": "https://eonet.gsfc.nasa.gov/api/v3/events/EONET_27297",
+      "closed": null,
+      "categories": [
+        {
+          "id": "wildfires",
+          "title": "Wildfires"
+        }
+      ],
+      "sources": [
+        {
+          "id": "IRWIN",
+          "url": "https://irwin.doi.gov/observer/incidents/2026-TXTPR-000061"
+        }
+      ],
+      "geometry": [
+        {
+          "magnitudeValue": 2166,
+          "magnitudeUnit": "acres",
+          "date": "2026-12-15T16:30:00Z",
+          "type": "Point",
+          "coordinates": [
+            -93.939825,
+            29.692123
+          ]
+        }
+      ]
+    },
+    {
+      "id": "EONET_27010",
+      "title": "Karangtang Volcano, Indonesia",
+      "description": null,
+      "link": "https://eonet.gsfc.nasa.gov/api/v3/events/EONET_27010",
+      "closed": null,
+      "categories": [
+        {
+          "id": "volcanoes",
+          "title": "Volcanoes"
+        }
+      ],
+      "sources": [
+        {
+          "id": "SIVolcano",
+          "url": "https://volcano.si.edu/volcano.cfm?vn=267020"
+        }
+      ],
+      "geometry": [
+        {
+          "magnitudeValue": null,
+          "magnitudeUnit": null,
+          "date": "2026-12-08T00:00:00Z",
+          "type": "Point",
+          "coordinates": [
+            125.407,
+            2.781
+          ]
+        }
+      ]
+    },
+    {
+      "id": "EONET_TEST_POLY",
+      "title": "Test Flood Polygon",
+      "description": null,
+      "link": "https://eonet.gsfc.nasa.gov/api/v3/events/EONET_TEST_POLY",
+      "closed": null,
+      "categories": [
+        {
+          "id": "floods",
+          "title": "Floods"
+        }
+      ],
+      "sources": [
+        {
+          "id": "GDACS",
+          "url": "https://www.gdacs.org/report.aspx?eventid=1"
+        }
+      ],
+      "geometry": [
+        {
+          "magnitudeValue": null,
+          "magnitudeUnit": null,
+          "date": "2026-12-10T00:00:00Z",
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [
+                10,
+                10
+              ],
+              [
+                14,
+                10
+              ],
+              [
+                14,
+                12
+              ],
+              [
+                10,
+                12
+              ],
+              [
+                10,
+                10
+              ]
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "EONET_TEST_QUAKE",
+      "title": "Earthquake test",
+      "link": "x",
+      "closed": null,
+      "categories": [
+        {
+          "id": "earthquakes",
+          "title": "Earthquakes"
+        }
+      ],
+      "sources": [],
+      "geometry": [
+        {
+          "date": "2026-12-10T00:00:00Z",
+          "type": "Point",
+          "coordinates": [
+            1,
+            2
+          ]
+        }
+      ]
+    },
+    {
+      "id": "EONET_BROKEN",
+      "title": "No geometry",
+      "categories": [
+        {
+          "id": "wildfires"
+        }
+      ],
+      "geometry": []
+    }
+  ]
+}
