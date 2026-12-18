@@ -47,6 +47,7 @@ Every shape the parts of Earth Pulse exchange: REST endpoints, live socket event
 | GET | `/api/stats` | 🔓 | → `{topQuakes24h[], countsByCategory: {"24h": {…}, "7d": {…}}, quakesPerHour24h[], generatedAt}` (F12) |
 | GET | `/api/weather/:placeId` | 🔒 | `hours≤168` (default 48) → `{readings: WeatherReading[]}` (owned places only; F8) |
 | GET | `/api/sources` | 🔓 | → `{sources: [{name, lastPollAt, lastOkAt, lastError, lastCount, emittedTotal, healthy}], leader}`. `healthy` = a successful poll within 3× the cadence; `leader` = whether the answering ingest copy is the one polling |
+| DELETE | `/internal/replays` (event-service only, no gateway route) | 🛠 | → `{deleted: number}`. Removes every replayed quake (`replay` field set) and clears the `cache:events:*` keys. Used by `npm run replay -- --clear` (F4) |
 
 ### Places (places-service, F6)
 
@@ -81,7 +82,7 @@ Every shape the parts of Earth Pulse exchange: REST endpoints, live socket event
 | GET | `/api/briefings` | 🔒 | `placeId?, severity?, unread?, limit≤50, before?` → `{briefings: Briefing[]}` |
 | GET | `/api/briefings/:id` | 🔒 | → `{briefing}` |
 | POST | `/api/briefings/:id/read` | 🔒 | → `{briefing}` |
-| POST | `/api/approvals/:toolUseId` | 🔒 | `{decision: "allow"\|"deny"}` → `{approval}` (F10) |
+| POST | `/api/approvals/:toolCallId` | 🔒 | `{decision: "allow"\|"deny"}` → `{approval}` (F10) |
 | POST | `/api/chats` | 🔒 | `{title?}` → `{chat}` (F11) |
 | GET | `/api/chats` | 🔒 | → `{chats: ChatSummary[]}` |
 | GET | `/api/chats/:id` | 🔒 | → `{chat}` (with messages) |
@@ -111,8 +112,8 @@ Connect to `/socket.io` with `auth: { token: accessToken }`, or without a token 
 | `notification:new` | user | `Notification` | alert-service, agent-service | F7 |
 | `briefing:progress` | user | `{briefingId, status, label, at}` | agent-service | F9 |
 | `briefing:ready` | user | `{briefingId, placeId, status}` | alert-service (after `briefings.ready`) | F9 |
-| `approval:requested` | user | `{approvalId, toolUseId, briefingId?, chatId?, name, input, description}` | agent-service | F10 |
-| `approval:resolved` | user | `{toolUseId, decision, result?}` | agent-service | F10 |
+| `approval:requested` | user | `{approvalId, toolCallId, briefingId?, chatId?, name, input, description}` | agent-service | F10 |
+| `approval:resolved` | user | `{toolCallId, decision, result?}` | agent-service | F10 |
 | `chat:message` | user | `{chatId, messageId, role: "assistant", text, done}` | agent-service | F11 |
 | `chat:progress` | user | `{chatId, label}` | agent-service | F11 |
 
@@ -207,7 +208,7 @@ type Briefing = { id: string; userId: string; placeId: string; placeName: string
   alertIds: string[]; eventIds: string[];
   status: "queued" | "running" | "done" | "failed" | "skipped";
   progress: Array<{ at: string; label: string }>; report?: string; // markdown
-  approvals: Array<{ toolUseId: string; name: string; input: unknown; status: "pending" | "allowed" | "denied" }>;
+  approvals: Array<{ toolCallId: string; name: string; input: unknown; status: "pending" | "allowed" | "denied" }>;
   read: boolean; createdAt: string; completedAt?: string; error?: string };
 ```
 

@@ -15,7 +15,7 @@ A lesson is written **after** its feature is built and tested.
 | F1 | [Auth, gateway and the app shell](F1-auth-gateway-shell.md) | ✅ ready |
 | F2 | [The live earthquake pipeline](F2-earthquake-pipeline.md) | ✅ ready |
 | F3 | [The 3D Live Earth](F3-live-earth.md) | ✅ ready |
-| F4 | Replaying history | ⏳ after F4 |
+| F4 | [Replaying history](F4-replayer.md) | ✅ ready |
 | F5 | NASA natural events | ⏳ after F5 |
 | F6 | My Places | ⏳ after F6 |
 | F7 | Alerts and notifications | ⏳ after F7 |

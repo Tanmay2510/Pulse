@@ -29,6 +29,8 @@ export interface EventDoc {
   details: Record<string, unknown>;
   revisions: Revision[];
   replay?: GeoEvent["replay"];
+  /** Only on replays: MongoDB deletes the document after this time. */
+  expireAt?: Date;
 }
 
 const DAYS = 24 * 60 * 60;
@@ -60,6 +62,7 @@ const eventSchema = new Schema<EventDoc>(
     details: { type: Schema.Types.Mixed, default: {} },
     revisions: [{ _id: false, at: Date, magnitude: Number, title: String }],
     replay: Schema.Types.Mixed,
+    expireAt: Date,
   },
   { versionKey: false, minimize: false },
 );
@@ -69,6 +72,7 @@ eventSchema.index({ location: "2dsphere" }); // "what happened near here?" on a 
 eventSchema.index({ category: 1, time: -1 }); // "latest quakes" / "latest wildfires"
 eventSchema.index({ time: -1 }); // "everything in the last 24 h"
 eventSchema.index({ lastSeenAt: 1 }, { expireAfterSeconds: 90 * DAYS }); // auto-delete events nobody has seen for 90 days
+eventSchema.index({ expireAt: 1 }, { expireAfterSeconds: 0 }); // replays: delete at their expireAt time (others have no expireAt)
 
 export async function eventModel(connection: Connection): Promise<Model<EventDoc>> {
   const Event = connection.model<EventDoc>("Event", eventSchema, "events");

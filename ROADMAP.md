@@ -10,18 +10,18 @@ We build **one feature at a time**. Each feature goes **Build → Test → Teach
 | F1 | Auth, API gateway and app shell | F0 | ✅ | ✅ | ✅ [lesson](docs/learn/F1-auth-gateway-shell.md) |
 | F2 | Live earthquake pipeline (USGS → Kafka → Mongo) | F1 | ✅ | ✅ | ✅ [lesson](docs/learn/F2-earthquake-pipeline.md) |
 | F3 | 3D Live Earth (earthquakes) | F2 | ✅ | ✅ | ✅ [lesson](docs/learn/F3-live-earth.md) |
-| F4 | Replay tool (historic quakes on demand) | F2 | ☐ | ☐ | ☐ |
+| F4 | Replay tool (historic quakes on demand) | F2 | ✅ | ✅ | ✅ [lesson](docs/learn/F4-replayer.md) |
 | F5 | NASA natural events (fires, storms, volcanoes…) | F2, F3 | ☐ | ☐ | ☐ |
 | F6 | My Places | F1, F3 | ☐ | ☐ | ☐ |
 | F7 | Alerts and notifications | F2, F6 | ☐ | ☐ | ☐ |
 | F8 | Weather and air quality | F6, F7 | ☐ | ☐ | ☐ |
-| F9 | AI risk briefings (Claude agent) | F7 | ☐ | ☐ | ☐ |
-| F10 | Human-in-the-loop approvals | F9, F6 | ☐ | ☐ | ☐ |
-| F11 | Ask Earth Pulse (chat) | F9 | ☐ | ☐ | ☐ |
+| F9 | AI risk briefings (LangGraph + LangChain agent, Claude) | F7 | ☐ | ☐ | ☐ |
+| F10 | Human-in-the-loop approvals (LangGraph interrupts) | F9, F6 | ☐ | ☐ | ☐ |
+| F11 | Ask Earth Pulse (chat + Hugging Face RAG) | F9 | ☐ | ☐ | ☐ |
 | F12 | Stats and timeline | F2, F3 | ☐ | ☐ | ☐ |
 | F13 | Production polish (Docker images, audit, docs) | F0–F12 | ☐ | ☐ | ☐ |
 
-Mark a box by replacing `☐` with `✅`. **Current status: F0–F3 done (2026-12-19). Next up is F4.**
+Mark a box by replacing `☐` with `✅`. **Current status: F0–F4 done (2026-12-19). Next up is F5.**
 
 ## How each feature gets built
 
@@ -123,3 +123,17 @@ Add a dated line whenever something changes from the plan.
     - Live: test quakes appeared at once (count +1, NEW tag, ticker) and were deleted afterwards.
     - Performance: 53 fps rotating with 1,931 quakes.
   - Not confirmed: the 2.5 s ripple animation wasn't caught on a screenshot (tool screenshots are too slow), though the arrival logic and ring colours were verified; `prefers-reduced-motion` can't be emulated in the browser pane; touch pinch-zoom was not tested (mouse drag was).
+- 2026-12-19 (**F4 built**):
+  - New: `tools/replayer` (`npm run replay -- --list | --scenario <name> [--speed 600] [--dry-run] | --clear`). Scenarios `noto-2024` (75 quakes, M7.5) and `turkey-2023` (277 quakes, M7.8).
+  - Changes from the plan:
+    - The USGS normalizer moved from ingest-service to `packages/common/src/sources/usgs.ts`, so the replayer reuses it.
+    - Replays expire by themselves: event-service sets `expireAt` = stored + 24 h, with a TTL index. `--clear` calls the new internal `DELETE /internal/replays` (token-protected, no gateway route).
+    - Replays are kept off the `rank:quakes:24h` leaderboard and the `geo:events:active` set, so they never count as real activity.
+    - UI: violet REPLAY tag in the list, "· replay" in the tooltip, "Originally happened" in the details.
+  - Tested:
+    - 138 Vitest tests green, type check clean.
+    - Noto at 3000×: 75/75 sent in 46 s, all stored; they appeared live on the globe near Japan with NEW + REPLAY tags; the M7.5 showed "Originally happened Jan 1, 2024"; 0 replays on the leaderboard or active map; real `usgs:` quakes untouched.
+    - Türkiye at 3000×: 277/277 stored.
+    - `--clear` removed 352 replays; a reload showed none. Unknown scenario and bad speed exit with code 1. `DELETE /internal/replays` without the token → 401; through the gateway (including `..` tricks) → 401.
+  - Not confirmed: Ctrl+C stopping a replay. Git Bash on Windows can't send a real Ctrl+C to another program, so it's left for the user to try (lesson step 4).
+- 2026-12-19 (**AI stack decision**): the AI features (F9–F11) will use **LangGraph.js + LangChain.js** (Claude `claude-opus-5-5` via `@langchain/anthropic`) and **Hugging Face** embeddings (`Xenova/all-MiniLM-L6-v2` via transformers.js, run locally) instead of Claude Managed Agents. Why: the user wants to learn (and show) how an agent works inside; we run the agent loop ourselves, with a MongoDB checkpointer for resume and LangGraph interrupts for approvals.

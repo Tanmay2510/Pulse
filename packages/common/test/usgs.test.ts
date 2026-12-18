@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { normalizeUsgsFeature, usgsDedupKey, usgsFeedSchema } from "../src/usgs";
+import { normalizeUsgsFeature, usgsDedupKey, usgsFeedSchema } from "../src";
 
 const feed = JSON.parse(readFileSync(new URL("./fixtures/usgs-feed.json", import.meta.url), "utf8"));
 const [alaska, japan, quarryBlast, noMagnitude, broken] = feed.features;

@@ -23,7 +23,7 @@ import {
 import { Leadership, redisLockStore } from "./leader";
 import { SOURCES, redisHealthStore, sourceKey, toSourceHealth } from "./health";
 import { createUsgsPoller } from "./poller";
-import { USGS_FEED_BASE, type UsgsFeed } from "./usgs";
+import { USGS_FEED_BASE, type UsgsFeed } from "@earth-pulse/common";
 
 const SERVICE = "ingest-service";
 const config = loadConfig({

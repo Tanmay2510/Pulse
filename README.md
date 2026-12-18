@@ -17,6 +17,7 @@ Earth Pulse streams real earthquakes, wildfires, storms, volcanoes, floods, weat
 - **F1 (Auth, gateway and app shell):** accounts and login, the single front door, live connection, and the responsive website frame.
 - **F2 (Live earthquake pipeline):** real earthquakes from USGS flow through Kafka into MongoDB and Redis, and are served at `/api/events`.
 - **F3 (3D Live Earth):** a real-time 3D globe with day and night, a week of quakes, search, filters, and a phone-friendly bottom sheet.
+- **F4 (Replay tool):** `npm run replay` replays famous past quake sequences (Japan 2024, Türkiye 2023) onto the live globe, fast-forwarded and labelled.
 
 ## What it's built with
 
@@ -27,7 +28,8 @@ Earth Pulse streams real earthquakes, wildfires, storms, volcanoes, floods, weat
 | Database | MongoDB 7 (GeoJSON + 2dsphere indexes, time-series collections) |
 | Messaging | Apache Kafka (KRaft), including a compacted topic |
 | Speed layer | Redis 7: GEO search, rankings, caching, rate limits, pub/sub |
-| AI agent | Claude Managed Agents (`claude-opus-5-5`) with custom tools |
+| AI agent | **LangGraph.js + LangChain.js** agent (our own loop) using Claude `claude-opus-5-5`, with tools, checkpoints and human approval |
+| Embeddings / RAG | **Hugging Face** `all-MiniLM-L6-v2` run locally with transformers.js |
 | Infra | Docker Compose |
 
 How the pieces fit together: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). New to all this? Start with [docs/learn/00-big-picture.md](docs/learn/00-big-picture.md).

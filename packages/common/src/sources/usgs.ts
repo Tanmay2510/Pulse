@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { geoEventSchema, quakeSeverity, type GeoEvent } from "@earth-pulse/common";
+import { geoEventSchema, type GeoEvent } from "../events/schemas";
+import { quakeSeverity } from "../events/severity";
 
 /**
  * USGS real-time earthquake feed -> our GeoEvent shape.

@@ -129,6 +129,18 @@ describe("Redis view rules", () => {
     expect(isActive({ ...quake, time: "2026-12-01T00:00:00.000Z" }, now)).toBe(false);
   });
 
+  it("keeps replays (F4) off the leaderboard and the active map", () => {
+    const replay = { ...quake, id: "replay:noto-2024:x", replay: { scenario: "noto-2024", originalTime: "2024-01-01T07:10:09.000Z" } };
+    expect(isRankableQuake(replay, now)).toBe(false);
+    expect(isActive(replay, now)).toBe(false);
+  });
+
+  it("gives replays a 24-hour expiry, and real quakes none", () => {
+    const replay = { ...quake, replay: { scenario: "noto-2024", originalTime: "2024-01-01T07:10:09.000Z" } };
+    expect(toStoredFields(replay, new Date(now))).toMatchObject({ expireAt: new Date(now + 24 * 3600_000) });
+    expect(toStoredFields(quake, new Date(now))).not.toHaveProperty("expireAt");
+  });
+
   it("knows Redis GEO can't store points right at the poles", () => {
     expect(fitsRedisGeo(85)).toBe(true);
     expect(fitsRedisGeo(-89.9)).toBe(false);

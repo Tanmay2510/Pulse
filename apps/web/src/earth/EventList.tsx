@@ -112,6 +112,11 @@ const Row = memo(function Row({
           {relativeTime(event.time)}
           {depth && ` · ${depth}`}
           {isNew && <span className="ml-1.5 rounded bg-accent/20 px-1 text-[10px] font-semibold text-accent">NEW</span>}
+          {event.replay && (
+            <span className="ml-1.5 rounded bg-violet-500/20 px-1 text-[10px] font-semibold text-violet-700 dark:text-violet-300">
+              REPLAY
+            </span>
+          )}
         </span>
       </span>
     </button>

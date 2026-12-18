@@ -38,6 +38,9 @@ export function planUpsert(
   return changed ? { kind: "update", revision: version } : { kind: "update" };
 }
 
+/** Replayed quakes (F4) clean themselves up after this long. */
+export const REPLAY_TTL_MS = 24 * 60 * 60 * 1000;
+
 /** The fields to store for an event (everything except _id, firstSeenAt and revisions). */
 export function toStoredFields(event: GeoEvent, now: Date) {
   return {
@@ -58,7 +61,8 @@ export function toStoredFields(event: GeoEvent, now: Date) {
       : {}),
     url: event.url,
     details: event.details,
-    ...(event.replay ? { replay: event.replay } : {}),
+    // A replay is marked as such, and MongoDB deletes it by itself once expireAt has passed.
+    ...(event.replay ? { replay: event.replay, expireAt: new Date(now.getTime() + REPLAY_TTL_MS) } : {}),
   };
 }
 
@@ -137,18 +141,19 @@ export function mongoFilter(
   };
 }
 
-/** Does this quake belong on the "biggest quakes in the last 24 h" leaderboard? */
+/** Does this quake belong on the "biggest quakes in the last 24 h" leaderboard? (Never a replay.) */
 export function isRankableQuake(event: GeoEvent, now: number): boolean {
   return (
+    !event.replay &&
     event.category === "earthquakes" &&
     event.magnitude !== undefined &&
     now - Date.parse(event.time) <= WINDOWS["24h"]
   );
 }
 
-/** Is this event current enough for the "active events" GEO set (open, last 7 days)? */
+/** Is this event current enough for the "active events" GEO set (open, last 7 days, not a replay)? */
 export function isActive(event: GeoEvent, now: number): boolean {
-  return event.status === "open" && now - Date.parse(event.time) <= WINDOWS["7d"];
+  return !event.replay && event.status === "open" && now - Date.parse(event.time) <= WINDOWS["7d"];
 }
 
 /** Redis GEO sets can't store points too close to the poles. */

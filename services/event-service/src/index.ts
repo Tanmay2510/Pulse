@@ -20,6 +20,7 @@ import {
   onShutdown,
   parsePayload,
   pingMongo,
+  requireInternal,
   runConsumer,
   startHttpServer,
 } from "@earth-pulse/common";
@@ -126,6 +127,16 @@ async function main() {
           };
         });
         res.json(body);
+      });
+
+      // DELETE /internal/replays: remove every replayed quake (used by `npm run replay -- --clear`).
+      // Internal only: it needs the shared x-internal-token, and the gateway doesn't route here.
+      app.delete("/internal/replays", requireInternal(config.INTERNAL_TOKEN), async (_req, res) => {
+        const { deletedCount } = await Event.deleteMany({ replay: { $exists: true } });
+        const cacheKeys = await redis.keys("cache:events:*"); // fine for our small number of cache keys
+        if (cacheKeys.length) await redis.del(...cacheKeys);
+        logger.info({ deleted: deletedCount }, "replayed quakes removed");
+        res.json({ deleted: deletedCount });
       });
 
       // GET /events/usgs:us7000abcd

@@ -48,7 +48,8 @@ Demo without waiting for a real disaster: `npm run replay -- --scenario noto-202
 | Validation / config | **zod** |
 | Auth | JWT (`jsonwebtoken`) + `bcryptjs` |
 | Logging | pino |
-| AI agent | **Claude Managed Agents** via `@anthropic-ai/sdk`, model `claude-opus-5-5` |
+| AI agent | **LangGraph.js + LangChain.js** (our own agent loop), Claude `claude-opus-5-5` via `@langchain/anthropic` |
+| Embeddings / RAG | **Hugging Face** `Xenova/all-MiniLM-L6-v2` run locally with transformers.js (`@huggingface/transformers`) |
 | Tests | **Vitest** |
 | Local infra | **Docker Compose** (Mongo, Redis, Kafka, Kafka UI) |
 
@@ -137,12 +138,12 @@ Every feature goes through these steps, in order:
 
 ### 5.5 Data and safety rules
 
-- **No API keys are needed** for any data feed. The only key in the project is for Claude (F9+).
+- **No API keys are needed** for any data feed. The only key in the project is for Claude (F9+). The Hugging Face model runs locally and needs no key.
 - **Show attributions** in the UI footer and README: USGS, NASA EONET, Open-Meteo (CC BY 4.0) and NASA Blue Marble.
 - **Respect the feeds:** poll no faster than the cadences in [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md), and cache anything that is requested on demand.
 - **AI cost and safety:**
   - Claude is off unless `AGENT_ENABLED=true`.
-  - Briefings are debounced and capped per day, and each agent session has a dollar budget.
+  - Briefings are debounced and capped per day, and each agent run has a token budget.
   - Every briefing ends with the "not an official warning" note.
 
 ---
@@ -349,6 +350,8 @@ Each feature lists: **Goal · Depends on · Scope · Acceptance criteria · How 
 
 **What you'll learn:** querying historical data · why demos need reproducible data · time shifting · CLIs in Node · how producers can come from anywhere (not just services).
 
+**As built (2026-12-19):** the USGS normalizer is shared from `packages/common/src/sources/usgs.ts`. Replays get `expireAt` (+24 h, TTL index) and stay out of the Redis leaderboard and active set. `npm run replay -- --list` and `--clear` (via event-service `DELETE /internal/replays`, internal token only) were added. The UI shows a REPLAY tag and the original time.
+
 ---
 
 ### F5: NASA natural events (wildfires, storms, volcanoes, floods…)
@@ -504,32 +507,30 @@ Each feature lists: **Goal · Depends on · Scope · Acceptance criteria · How 
 
 ---
 
-### F9: AI risk briefings (Claude agent)
+### F9: AI risk briefings (LangGraph agent with Claude)
 
 **Goal:** an AI agent investigates each meaningful alert and writes a clear, sourced risk briefing.
 
 **Depends on:** F7 (F8 is useful). Needs Claude credentials, which the user runs themselves: `ant auth login   # or set ANTHROPIC_API_KEY`. If Claude Code warns that its own `/login` is expiring, run `/login` first; otherwise Claude Code can switch to the Console sign-in and bill that account.
 
 **Scope (`agent-service` :4006, DB `ep_agent`)**
-- **Claude Managed Agents** with `@anthropic-ai/sdk` (≥ 1.19.0) and model **`claude-opus-5-5`**. Anthropic hosts the agent loop. Managed Agents is in beta, bills session runtime on top of tokens, and keeps session history until it's deleted. The swap-in alternative is the Messages API Tool Runner; only `src/agent/*` would change.
-- **One-time setup:** `npm run agent:setup` creates the environment and the agent (with `client.beta.environments.create` and `client.beta.agents.create`) and saves `AGENT_ID`, `AGENT_VERSION` and `ENVIRONMENT_ID` to `services/agent-service/.env`.
-  - It never runs on the request path.
-  - When the config changes, it **updates** the agent (creating a new version) instead of creating another agent.
-- **Agent config:**
-  - "Earth analyst" system prompt.
-  - Built-in toolset with `web_search` and `web_fetch` **off**.
-  - **Custom tools** (run by agent-service, all `always_allow`):
-    - `search_events(lat, lon, radius_km, since, categories)` and `get_event(id)` → event-service
-    - `historical_quakes(lat, lon, radius_km, years, min_mag)` → USGS FDSN, summarized (counts by magnitude band, the 5 largest, per-decade counts), cached `cache:fdsn:{hash}` for 24 h
-    - `get_weather(lat, lon)` and `get_air_quality(lat, lon)` → Open-Meteo, cached `cache:weather:*` / `cache:aq:*` for 15 min
-    - `get_user_places()` → places-service
-- **Briefing trigger** (group `agent-briefings` on `alerts.created`):
-  - Only severity ≥ moderate.
-  - **Debounce** `debounce:briefing:{placeId}` (30 min). Alerts that land inside the window attach to the current briefing, so a quake swarm gives one report.
-  - **Daily cap** counter `agent:daily:{YYYY-MM-DD}`.
-- **Session:**
-  - `async_tools: {type: "enabled"}`, with a per-session dollar budget `AGENT_SESSION_BUDGET_USD`.
-  - Kickoff with **`user.define_outcome`** and a starter rubric:
+- **Our own agent, built with LangGraph.js + LangChain.js.** agent-service runs the agent loop itself (no hosted agent service).
+  - Model: Claude **`claude-opus-5-5`** through LangChain's `ChatAnthropic` (`@langchain/anthropic`). Packages: `@langchain/langgraph`, `@langchain/core`, `@langchain/anthropic`, `@langchain/langgraph-checkpoint-mongodb`. Pin exact versions when F9 starts.
+  - Code lives in `services/agent-service/src/agent/*` (graph, nodes, tools, prompts), so the rest of the service doesn't depend on LangGraph details.
+- **Tools** (LangChain `tool()` with zod input schemas, run by agent-service):
+  - `search_events(lat, lon, radius_km, since, categories)` and `get_event(id)` → event-service
+  - `historical_quakes(lat, lon, radius_km, years, min_mag)` → USGS FDSN, summarized (counts by magnitude band, the 5 largest, per-decade counts), cached `cache:fdsn:{hash}` for 24 h
+  - `get_weather(lat, lon)` and `get_air_quality(lat, lon)` → Open-Meteo, cached `cache:weather:*` / `cache:aq:*` for 15 min
+  - `get_user_places()` → places-service
+  - Tools are safe to repeat (read-only, cached), so a resumed run can call them again.
+- **The briefing graph** (a LangGraph `StateGraph`). The state holds the alert(s), place, messages, tool results, draft, check result and progress:
+  ```
+  START → research ⇄ tools → write → check ──pass──► END
+                                        └─fail (once)─► write
+  ```
+  - `research`: an "Earth analyst" system prompt; Claude decides which tools to call (`bindTools`), and the `tools` node (`ToolNode`) runs them, looping until it has enough, with a hard cap of 8 tool rounds.
+  - `write`: writes the markdown briefing from the gathered facts.
+  - `check`: a grader step. Claude scores the draft against the **rubric** and returns structured output (`withStructuredOutput`, zod) `{ pass, missing[] }`. If it fails, `write` runs once more with the missing items; after that it's accepted with a note. Rubric:
     - event facts with source links
     - distance and direction from the place
     - historical context with real numbers from the tool
@@ -537,11 +538,15 @@ Each feature lists: **Goal · Depends on · Scope · Acceptance criteria · How 
     - plain-language practical steps pointing to official agencies
     - no invented figures
     - the "not an official warning" note
-  - Event loop based on the SDK's reference custom-tool loop: reconnects and rebuilds from history, handles parallel calls, retries sends, uses tools that are safe to repeat.
-- **Briefing** fields: `{ userId, placeId, placeName, alertIds[], eventIds[], status: queued|running|done|failed|skipped, progress[{at,label}], report (markdown), sessionId, read, createdAt, completedAt, error? }`.
-  - Progress labels such as "Checking quake history…" are published live as `briefing:progress`.
+- **Saving progress (checkpointer):** `MongoDBSaver` stores the graph state after every step in `ep_agent` (thread id = briefing id). On startup, agent-service finds briefings still `running` and resumes their threads, so a crash doesn't start the briefing over.
+- **Briefing trigger** (group `agent-briefings` on `alerts.created`):
+  - Only severity ≥ moderate.
+  - **Debounce** `debounce:briefing:{placeId}` (30 min). Alerts that land inside the window attach to the current briefing, so a quake swarm gives one report.
+  - **Daily cap** counter `agent:daily:{YYYY-MM-DD}`.
+- **Cost guards:** `AGENT_ENABLED=false` (the default) keeps everything else working without credentials. Each run also has a token budget (`AGENT_RUN_MAX_TOKENS`, counted from the model's usage data); when it's reached, the run stops with status `failed` and a clear error.
+- **Briefing** fields: `{ userId, placeId, placeName, alertIds[], eventIds[], status: queued|running|done|failed|skipped, progress[{at,label}], report (markdown), threadId, usage {inputTokens, outputTokens}, read, createdAt, completedAt, error? }`.
+  - Progress labels such as "Checking quake history…" come from the graph's stream (`streamMode: "updates"`: which node finished, which tool was called) and are published live as `briefing:progress`.
   - When done, it produces **`briefings.ready`**. alert-service links the briefing to its alerts and notifies the user.
-- `AGENT_ENABLED=false` (the default) keeps everything else working without credentials.
 - UI, **Briefings** page:
   - Cards with status and **live progress steps**.
   - Expandable markdown report with source links.
@@ -549,16 +554,16 @@ Each feature lists: **Goal · Depends on · Scope · Acceptance criteria · How 
   - "Briefing" links from alerts and from the globe details panel.
 
 **Acceptance criteria**
-- [ ] `npm run agent:setup` is safe to run twice: the second run reuses or updates the agent instead of creating another one.
 - [ ] A Noto replay with a watched place gives **exactly one** briefing (debounce), with live progress, a report that cites the historical-quake numbers and current weather, and the disclaimer.
-- [ ] Killing agent-service mid-briefing and restarting it resumes the session instead of starting over.
+- [ ] The `check` step really runs: a draft missing the disclaimer is sent back to `write` (shown in a test with a fake model).
+- [ ] Killing agent-service mid-briefing and restarting it resumes from the last checkpoint instead of starting over (tools already run aren't repeated unless needed).
 - [ ] With `AGENT_ENABLED=false`, alerts still work and no Claude calls are made.
 
 **How to test**
-- Automated: debounce/cap logic, tool input validation and output summarizers (FDSN, weather), and event → progress-label mapping (with a fake event stream).
+- Automated (no Claude calls, no cost): run the graph with LangChain's fake chat model and an in-memory checkpointer (`MemorySaver`) to test the routing (research ⇄ tools, check pass/fail, the tool-round cap). Also test debounce/cap logic, tool input validation, the FDSN/weather summarizers, and node → progress-label mapping.
 - Try it yourself: before running, confirm credentials and the expected cost. Then run the Noto replay and watch the Briefings page.
 
-**What you'll learn:** what an AI agent is (a model that decides which tools to call) · tools and tool calls · why the agent's tools live in our service · sessions and event streams · rubrics/outcomes (checking the agent's work) · debouncing and cost control · why AI output needs sources and disclaimers.
+**What you'll learn:** what an AI agent is (a model that decides which tools to call) · LangChain (the building blocks: model, tools, prompts) vs LangGraph (the flowchart that runs them: state, nodes, edges) · tools and tool calls · checkpoints and resuming · a grader step that checks the agent's work against a rubric · streaming progress · debouncing and cost control · why AI output needs sources and disclaimers.
 
 ---
 
@@ -569,25 +574,25 @@ Each feature lists: **Goal · Depends on · Scope · Acceptance criteria · How 
 **Depends on:** F9, F6.
 
 **Scope**
-- New custom tool `add_watched_place(name, lat, lon, radius_km)` with **`always_ask`** permission (the agent update bumps its version).
-- When the agent calls it:
-  - agent-service stores a pending approval on the briefing or chat.
-  - It sends `approval:requested` live and creates an `approval` notification.
-- `POST /api/approvals/:toolUseId { decision: "allow" | "deny" }`:
-  - sends `user.tool_confirmation`;
-  - on allow, runs the tool through places-service `POST /internal/places` (which publishes to `places.changes` as normal), then returns the tool result.
+- New tool `add_watched_place(name, lat, lon, radius_km)`. It never runs straight away: the graph routes it to an **`approval` node** that calls LangGraph's **`interrupt()`** with a description of the action.
+- When the graph is interrupted:
+  - The checkpointer has already saved the state, so the run can wait for minutes or days, and survive restarts, without using any compute.
+  - agent-service stores a pending approval on the briefing or chat (with the tool call id), sends `approval:requested` live and creates an `approval` notification.
+- `POST /api/approvals/:toolCallId { decision: "allow" | "deny" }` resumes the graph with `new Command({ resume: { decision } })`:
+  - on allow, the `approval` node runs the tool through places-service `POST /internal/places` (which publishes to `places.changes` as normal) and returns the result to the agent;
+  - on deny, it returns "the user declined" to the agent, which carries on without it.
 - UI: an **Approve / Deny card** inside the briefing (and in chat) with a clear description of what will happen, and loading and result states.
 
 **Acceptance criteria**
 - [ ] Nothing is added until the user clicks Approve. Deny leaves everything unchanged and the agent continues gracefully.
 - [ ] After approval, the new place appears in My Places and on the globe within seconds.
-- [ ] A pending approval survives an agent-service restart (still shown, still actionable).
+- [ ] A pending approval survives an agent-service restart (still shown, still actionable), because it lives in the checkpoint.
 
 **How to test**
-- Automated: approval state machine, and checking that a tool never runs without allow.
+- Automated: with a fake model that asks for `add_watched_place`, the graph stops at `interrupt()`; resuming with deny never calls places-service; resuming with allow calls it exactly once.
 - Try it yourself: ask the agent (in a briefing or chat) to suggest watching a nearby area, then approve and deny in turn.
 
-**What you'll learn:** why risky AI actions need human approval · permission policies (always allow / always ask) · pausing and resuming an agent · designing clear approval UI.
+**What you'll learn:** why risky AI actions need human approval · LangGraph interrupts (pause, save, resume with the human's answer) · designing clear approval UI.
 
 ---
 
@@ -598,8 +603,13 @@ Each feature lists: **Goal · Depends on · Scope · Acceptance criteria · How 
 **Depends on:** F9.
 
 **Scope**
-- `agent-service`: `POST /chats` (new session), `GET /chats`, `GET /chats/:id`, `POST /chats/:id/messages { text }` (sends `user.message`). Rate limited to 10/min per user at the gateway.
-- Agent messages and progress go to the browser **as they arrive** (`chat:message`, `chat:progress`), and messages are stored in `chats`.
+- `agent-service`: `POST /chats` (new chat = new LangGraph thread), `GET /chats`, `GET /chats/:id`, `POST /chats/:id/messages { text }` (adds the message and runs the chat graph). Rate limited to 10/min per user at the gateway.
+- **The chat graph:** a tool-calling (ReAct-style) LangGraph graph, `agent ⇄ tools → END`, with the F9 tools plus `add_watched_place` (F10 approval) and `search_knowledge`. The checkpointer is the chat's memory: each chat's thread keeps the whole conversation, so refreshes and restarts don't lose it.
+- **Hugging Face embeddings + RAG** (searching by meaning):
+  - agent-service runs the free **`Xenova/all-MiniLM-L6-v2`** model locally with **transformers.js** (`@huggingface/transformers`, through LangChain's `HuggingFaceTransformersEmbeddings`). No account or API key. The model (~23 MB) downloads from huggingface.co once and is cached; **ask the user before the first download**.
+  - It embeds each finished briefing and each notable event (quakes M5+, plus F5 events) into a Mongo collection `ep_agent.embeddings` `{ kind, refId, text, vector[384], createdAt }`, from `briefings.ready` and `geo.events.raw` (idempotent, by `refId`).
+  - `search_knowledge(query, k=5)` embeds the question and returns the closest items by **cosine similarity**, computed in agent-service (fine for thousands of items; MongoDB's `$vectorSearch` only exists on Atlas).
+- Agent messages and progress go to the browser **as they arrive** (`chat:message` with streamed tokens, `chat:progress`), and messages are stored in `chats`.
 - The system prompt asks the agent to link places and events as `geo://lat,lon`, `event://<id>` and `place://<id>`.
 - UI, **Ask** page:
   - Chat thread with progressive messages and a typing/progress indicator.
@@ -609,14 +619,15 @@ Each feature lists: **Goal · Depends on · Scope · Acceptance criteria · How 
 
 **Acceptance criteria**
 - [ ] Asking "Why so many quakes near Japan today?" gives an answer grounded in tool results, with clickable links that fly the globe.
+- [ ] Asking "Have we seen anything like this before?" uses `search_knowledge` and cites an earlier briefing or quake found by meaning, not just by matching words.
 - [ ] Messages appear progressively. Refreshing the page keeps the conversation.
 - [ ] Works well at 375 px (input stays above the keyboard; no horizontal scroll).
 
 **How to test**
-- Automated: link-scheme parser and chat message store.
-- Try it yourself: chat about a live event and click the links.
+- Automated: link-scheme parser, chat message store, cosine-similarity ranking (with small hand-made vectors), and the chat graph's routing with a fake model.
+- Try it yourself: chat about a live event and click the links; ask a "seen this before?" question after a replay and a briefing.
 
-**What you'll learn:** multi-turn conversations with an agent · streaming updates to the UI · custom link schemes · grounding answers in data.
+**What you'll learn:** multi-turn conversations with an agent (threads and memory) · streaming tokens to the UI · embeddings and vectors · RAG (look things up first, then answer) · running a Hugging Face model locally · custom link schemes · grounding answers in data.
 
 ---
 

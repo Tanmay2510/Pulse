@@ -68,7 +68,13 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 **Centroid** [F5]: the middle point of a shape.
 *In Earth Pulse:* a wildfire area (polygon) is shown as a marker at its centroid.
 
+**Checkpointer (LangGraph)** [F9]: saves an agent's progress after every step, like a video game's save point. If the program crashes, it carries on from the last save instead of starting over.
+*In Earth Pulse:* LangGraph saves each briefing's and chat's progress in MongoDB (`ep_agent`).
+
 **Claude** [F9]: Anthropic's AI model. We use the model `claude-opus-5-5`.
+
+**CLI (command-line interface)** [F4]: a program you run by typing a command in a terminal and steer with flags such as `--speed 600`. Like a TV remote instead of a whole menu.
+*In Earth Pulse:* `npm run replay -- --scenario noto-2024` runs the replayer.
 
 **Client** [F1]: the program that asks for things, usually your browser. The **server** answers.
 
@@ -122,6 +128,9 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 
 ## E
 
+**Embedding** [F11]: a list of numbers (a **vector**) that captures what a piece of text *means*. Texts with similar meanings get similar numbers, even if they use different words.
+*In Earth Pulse:* a small Hugging Face model turns briefings and big quakes into embeddings, so the chat can find related ones.
+
 **Endpoint** [F1]: one specific address on an API, like `POST /api/auth/login`.
 
 **Envelope (message envelope)** [F0]: the standard wrapper around every Kafka message: `eventId` (a unique tracking number), `type`, `version`, `occurredAt`, `source` and the `payload` (the actual content). Like the label on a parcel.
@@ -156,6 +165,9 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 **GEO set / GEOSEARCH (Redis)** [F2, F7]: Redis can store points with coordinates and instantly answer "what's within 300 km of here?".
 *In Earth Pulse:* `places:geo` finds which saved places are near a new quake.
 
+**Graph (LangGraph): nodes and edges** [F9]: a flowchart. Each **node** is a step ("gather facts", "write briefing") and each **edge** is an arrow saying what comes next, sometimes with a condition ("if the check failed, go back").
+*In Earth Pulse:* the briefing agent is a small graph: gather → write → check.
+
 ## H
 
 **Haversine distance** [F0]: the formula for the distance between two points on a sphere (the Earth).
@@ -169,6 +181,9 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 
 **Health check** [F0]: a simple endpoint (`/health`) that says whether a service and its connections are OK.
 
+**Hugging Face** [F11]: a huge free library of ready-made AI models, plus tools to run them. Many small models run on your own computer, with no account or API key.
+*In Earth Pulse:* we run the `all-MiniLM-L6-v2` embedding model locally with transformers.js.
+
 ## I
 
 **Idempotency** [F0]: doing the same thing twice has the same effect as doing it once. Important because messages can arrive twice.
@@ -176,6 +191,12 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 
 **Index (database)** [F2]: a lookup structure that makes searches fast, like the index at the back of a book.
 *In Earth Pulse:* the **2dsphere index** makes "events near this point" fast.
+
+**Internal endpoint** [F2, F4]: a URL meant only for our own services, not the public. It needs the secret `x-internal-token`, and the gateway has no route to it.
+*In Earth Pulse:* `DELETE /internal/replays` removes replayed quakes.
+
+**Interrupt (LangGraph)** [F10]: pausing an agent mid-way to wait for a human, then resuming exactly where it stopped. Like a cashier calling the manager to approve a refund.
+*In Earth Pulse:* the agent pauses before adding a watched place until you click Approve or Deny.
 
 ## J
 
@@ -195,6 +216,12 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 
 ## L
 
+**LangChain** [F9]: a library of building blocks for AI apps: a common way to talk to models (like Claude), define tools, write prompts and use embeddings. We use the TypeScript version, LangChain.js.
+*In Earth Pulse:* `@langchain/anthropic` talks to Claude, and our tools are LangChain tools checked by zod.
+
+**LangGraph** [F9]: a library, built on LangChain, for running AI agents as a **graph** (flowchart) of steps, with saving (checkpoints) and pausing for humans (interrupts). LangChain gives the bricks; LangGraph is the plan for how they're put together.
+*In Earth Pulse:* agent-service runs the briefing, approval and chat agents as LangGraph graphs.
+
 **Lazy loading / code splitting** [F3]: downloading a big piece of the website only when it's needed.
 *In Earth Pulse:* the 3D globe code (three.js) is fetched only when you open Live Earth, so the rest of the site loads fast.
 
@@ -211,7 +238,7 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 
 **Magnitude** [F2]: how strong an earthquake is. Each +1 is about 32× more energy.
 
-**Managed Agents (Claude)** [F9]: an Anthropic service that runs the AI agent's loop for us. We define the agent once and start a session for each job.
+**Managed Agents (Claude)**: an Anthropic service that runs an AI agent's loop on Anthropic's servers. *Not used in Earth Pulse:* we chose to build our own agent loop with LangGraph instead (decided 2026-12-19), to learn how agents work inside.
 
 **MERN**: **M**ongoDB + **E**xpress + **R**eact + **N**ode.js, a popular JavaScript stack.
 
@@ -265,6 +292,9 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 
 **Producer** [F2]: a program that **writes** messages to a Kafka topic.
 
+**Pure function** [F2]: a function whose answer depends only on its inputs and that changes nothing else (no network, no clock, no database). Same input, same output, every time, which makes it easy to test.
+*In Earth Pulse:* business rules like `planReplay` and `quakeSeverity`.
+
 **Query plan / explain()** [F2]: MongoDB can tell you *how* it will answer a query: which index it uses and how many documents it reads. A good plan reads few documents.
 *In Earth Pulse:* the nearby search reads 1 document out of 171, thanks to the 2dsphere index.
 
@@ -272,6 +302,9 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 *In Earth Pulse:* `live:global` carries new events to the gateway, which pushes them to browsers.
 
 ## R
+
+**RAG (retrieval-augmented generation)** [F11]: before the AI answers, we first *look up* relevant facts and hand them to it, so it answers from real data instead of memory. Like an open-book exam.
+*In Earth Pulse:* the chat's `search_knowledge` tool finds related briefings and quakes by meaning (using embeddings) and gives them to Claude.
 
 **Rate limiting** [F1]: capping how many requests someone can make per minute, to stop abuse.
 
@@ -288,6 +321,9 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 
 **Refresh token** [F1]: a longer-lived secret (30 days) used only to get a new access token when the old one expires.
 **Rotation:** every time it's used, it's swapped for a brand-new one and the old one stops working, so a stolen copy goes stale quickly.
+
+**Replay** [F4]: re-sending real past data through the live system, sped up and clearly labelled, to demo or test. Like TV highlights of an old match with "REPLAY" in the corner.
+*In Earth Pulse:* `npm run replay` replays Noto 2024 or Türkiye 2023 onto the globe.
 
 **Room (Socket.IO)** [F1]: a named group of open connections that the server can message all at once.
 *In Earth Pulse:* `global` (everyone) and `user:{id}` (just your own tabs and devices).
@@ -326,6 +362,9 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 
 ## T
 
+**Time shifting** [F4]: moving old timestamps to "now" while keeping the gaps between them (divided by a speed).
+*In Earth Pulse:* at `--speed 600`, an aftershock 1 hour after the main shock arrives 6 seconds after it.
+
 **Toast** [F1]: a small message that pops up for a few seconds and disappears by itself, like "Welcome back, Priya!".
 
 **Texture** [F3]: an image wrapped around a 3D shape, like the Earth photo on our globe.
@@ -346,7 +385,7 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 
 **tsx** [F0]: a tool that runs TypeScript files directly, and with `tsx watch` restarts them whenever you save a change.
 
-**TTL (time to live)** [F0, F2]: how long data lives before it deletes itself automatically.
+**TTL (time to live)** [F0, F2, F4]: how long data lives before it deletes itself automatically. A MongoDB **TTL index** deletes documents automatically once a date field is old enough.
 *In Earth Pulse:* the idempotency stamps `idem:*` live for 7 days.
 
 **Type check** [F0]: running the TypeScript compiler only to look for mistakes, without producing any files. `npm run typecheck`.
@@ -358,6 +397,9 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 **Upsert** [F2]: "update if it exists, insert if it doesn't".
 
 ## V
+
+**Vector** [F11]: a list of numbers, e.g. `[0.12, -0.4, …]`. Two vectors can be compared to see how "close" they are (cosine similarity).
+*In Earth Pulse:* embeddings are vectors with 384 numbers.
 
 **Vite** [F1]: the fast development server and build tool for our React app.
 

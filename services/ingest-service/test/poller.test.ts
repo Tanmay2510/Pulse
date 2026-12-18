@@ -5,7 +5,7 @@ import { createUsgsPoller, type DedupStore, type HealthStore } from "../src/poll
 import { toSourceHealth } from "../src/health";
 import { Leadership, type LockStore } from "../src/leader";
 
-const feed = JSON.parse(readFileSync(new URL("./fixtures/usgs-feed.json", import.meta.url), "utf8"));
+const feed = JSON.parse(readFileSync(new URL("../../../packages/common/test/fixtures/usgs-feed.json", import.meta.url), "utf8"));
 const logger = createLogger("test", "silent", false);
 
 function setup(fetchFeed: () => Promise<unknown> = async () => feed) {

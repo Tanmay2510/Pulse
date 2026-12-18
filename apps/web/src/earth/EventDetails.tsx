@@ -57,6 +57,9 @@ export function EventDetails({ event, onBack }: { event: ApiEvent; onBack(): voi
         <Fact label="Magnitude" value={`${formatMagnitude(event.magnitude)}${event.magnitudeUnit ? ` (${event.magnitudeUnit})` : ""}`} />
         <Fact label="Depth" value={depth === null ? "Unknown" : `${depth.toFixed(1)} km`} />
         <Fact label="When" value={relativeTime(event.time)} sub={localTime(event.time)} />
+        {event.replay && (
+          <Fact label="Originally happened" value={localTime(event.replay.originalTime)} sub={`Replay: ${event.replay.scenario}`} />
+        )}
         <Fact label="Where" value={formatCoords(lon, lat)} />
         {event.details.alert && <Fact label="USGS impact alert" value={String(event.details.alert)} />}
         {typeof event.details.felt === "number" && <Fact label="Felt reports" value={String(event.details.felt)} />}

@@ -46,7 +46,7 @@ The user doesn't know the tech yet. After each feature passes its tests, teach i
 - New services start as a copy of `services/_template` and use `@earth-pulse/common` (`createServiceApp`, `loadConfig`, `runConsumer`, …). The template's `demo.events` topic and port 4099 are for learning only.
 - Node 26, npm 8.10. Ask before changing anything installed globally.
 - Data feeds need **no API keys** (see [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md)). Respect their poll cadences.
-- AI agent (F9+): Claude Managed Agents with `@anthropic-ai/sdk`, model `claude-opus-5-5`. It's off unless `AGENT_ENABLED=true`. **Ask the user before running anything that calls Claude**, because it costs money. The user sets up credentials themselves (`ant auth login` or `ANTHROPIC_API_KEY`).
+- AI agent (F9+): **our own agent built with LangGraph.js + LangChain.js** (Claude `claude-opus-5-5` via `@langchain/anthropic`, MongoDB checkpointer, `interrupt()` for approvals), plus **Hugging Face** embeddings (`Xenova/all-MiniLM-L6-v2`, run locally with transformers.js) for RAG in chat. Not Claude Managed Agents (user's decision, 2026-12-19). It's off unless `AGENT_ENABLED=true`. **Ask the user before running anything that calls Claude**, because it costs money; tests use LangChain's fake chat model. **Ask before the first Hugging Face model download** (~23 MB). The user sets up credentials themselves (`ant auth login` or `ANTHROPIC_API_KEY`).
 
 ## Conventions (summary of PROMPT.md §5)
 

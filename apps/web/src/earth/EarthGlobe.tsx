@@ -148,7 +148,8 @@ const EarthGlobe = forwardRef<EarthGlobeHandle, Props>(function EarthGlobe(props
   // --- Layers --------------------------------------------------------------------------------
   const pointLabel = useCallback((d: object) => {
     const e = d as ApiEvent;
-    return `<div class="ep-tip"><strong>${escapeHtml(formatMagnitude(e.magnitude))}</strong> ${escapeHtml(placeOf(e))}<br><span>${escapeHtml(relativeTime(e.time))}</span></div>`;
+    const replay = e.replay ? " · replay" : "";
+    return `<div class="ep-tip"><strong>${escapeHtml(formatMagnitude(e.magnitude))}</strong> ${escapeHtml(placeOf(e))}<br><span>${escapeHtml(relativeTime(e.time) + replay)}</span></div>`;
   }, []);
 
   const highlightData = useMemo(() => (highlight ? [highlight] : []), [highlight]);

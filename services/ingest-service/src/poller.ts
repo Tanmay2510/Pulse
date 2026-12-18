@@ -1,5 +1,5 @@
 import type { GeoEvent, Logger } from "@earth-pulse/common";
-import { normalizeUsgsFeature, usgsDedupKey, usgsFeedSchema, type UsgsFeed } from "./usgs";
+import { normalizeUsgsFeature, usgsDedupKey, usgsFeedSchema, type UsgsFeed } from "@earth-pulse/common";
 
 /** Remembers which versions of events were already published (Redis in real life). */
 export interface DedupStore {

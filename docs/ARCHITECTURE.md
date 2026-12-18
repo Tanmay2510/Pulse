@@ -28,7 +28,8 @@
    alert  ─► alerts.created   ─► agent-service (group agent-briefings)
    agent  ─► briefings.ready  ─► alert-service (group alert-briefings)
 
- Claude Managed Agents (Anthropic-hosted agent loop) ◄──► agent-service (runs the custom tools)
+ agent-service = LangGraph graphs (our own agent loop) ──► Claude API (claude-opus-5-5, via LangChain)
+               └─ Hugging Face MiniLM embeddings, run locally (RAG for chat)
 ```
 
 **Inside the gateway** (in order, `services/gateway/src/`):
@@ -67,9 +68,9 @@ The route table, the public paths and the limits live in [`policy.ts`](../servic
 | `places-service` | 4003 | `ep_places` | Watched places CRUD, geocoding, publishes `places.changes` | F6 |
 | `event-service` | 4004 | `ep_events` | Stores events and weather readings, geo queries, stats, pushes `live:global` | F2, F8, F12 |
 | `alert-service` | 4005 | `ep_alerts` | Matches events to places, alerts, notifications, pushes `live:user:*` | F7 |
-| `agent-service` | 4006 | `ep_agent` | Claude agent sessions: briefings, approvals, chat | F9–F11 |
+| `agent-service` | 4006 | `ep_agent` | LangGraph agents: briefings, approvals, chat; embeddings for RAG | F9–F11 |
 | `web` | 5180 | — | React app (Vite dev server proxies `/api` and `/socket.io` to 4000) | F1+ |
-| `tools/replayer` | — | — | CLI that replays historic quakes into Kafka | F4 |
+| `tools/replayer` | — | — | CLI that fetches a historic sequence from USGS FDSN, time-shifts it to "now" and publishes it to `geo.events.raw` (ids `replay:{scenario}:{usgsId}`); `--clear` calls event-service `DELETE /internal/replays` | F4 |
 | `services/_template` | 4099 | `ep_template` | **Learning example only.** Shows how a service is wired, with a Kafka demo on `demo.events`. Copy it to start a new service | F0 |
 
 Shared code lives in `packages/common` (config, logger, Kafka/Redis/Mongo helpers, event schemas, HTTP helpers, geo math). Services import it as `@earth-pulse/common`. npm workspaces link it, and it points straight at the TypeScript source (`src/index.ts`).
@@ -126,7 +127,7 @@ Redis runs on host port **6380**. TTL means the key deletes itself after that ti
 | `agent:daily:{YYYY-MM-DD}` | string (counter) | 48 h | agent-service | Daily briefing cap |
 | `cache:weather:{lat}:{lon}` / `cache:aq:{lat}:{lon}` | string (JSON) | 15 min | agent-service | Agent tool cache |
 | `cache:fdsn:{hash}` | string (JSON) | 24 h | agent-service | Historical-quake tool cache |
-| `lock:agent-session:{sessionId}` | string | 60 s (renewed) | agent-service | One event-loop runner per agent session |
+| `lock:agent-run:{threadId}` | string | 60 s (renewed) | agent-service | Only one copy runs (or resumes) a given graph thread at a time |
 
 ## 5. MongoDB
 
@@ -140,17 +141,21 @@ MongoDB runs on host port **27018**, with one database per service.
 | `ep_events` | `weather_readings` | **time-series**: time, placeId (meta), temperatureC, windKmh, gustKmh, precipitationMm, weatherCode, usAqi, pm25 | time-series collection, expires after 30 d |
 | `ep_alerts` | `alerts` | userId, placeId, placeName, eventId, event snapshot, distanceKm, bearing, reason, briefingId?, read, createdAt | `{placeId, eventId}` unique, `{userId, createdAt:-1}` |
 | `ep_alerts` | `notifications` | userId, kind (alert/briefing/approval), title, body, link, read, createdAt | `{userId, read, createdAt:-1}` |
-| `ep_agent` | `briefings` | userId, placeId, placeName, alertIds[], eventIds[], status, progress[], report, sessionId, approvals[], read, createdAt, completedAt, error? | `{userId, createdAt:-1}`, `sessionId` |
-| `ep_agent` | `chats` | userId, sessionId, title, messages[{role, text, at}], approvals[], createdAt | `{userId, createdAt:-1}`, `sessionId` |
+| `ep_agent` | `briefings` | userId, placeId, placeName, alertIds[], eventIds[], status, progress[], report, threadId, usage, approvals[], read, createdAt, completedAt, error? | `{userId, createdAt:-1}`, `threadId` |
+| `ep_agent` | `chats` | userId, threadId, title, messages[{role, text, at}], approvals[], createdAt | `{userId, createdAt:-1}`, `threadId` |
+| `ep_agent` | `embeddings` | kind (`briefing`\|`event`), refId, text, vector[384], createdAt | `{refId}` unique (F11) |
+| `ep_agent` | `checkpoints`, `checkpoint_writes` | LangGraph checkpointer state (managed by `MongoDBSaver`) | created by the library |
 
 **GeoJSON rule:** coordinates are always `[longitude, latitude]`, with two numbers only. USGS sends a third number (depth), which is moved to `details.depthKm`.
 
 ## 6. The AI agent (F9–F11)
 
-- **Claude Managed Agents** hosts the agent loop. agent-service creates **one session per briefing and per chat**, streams the session's events, and **runs the custom tools itself** (`search_events`, `get_event`, `historical_quakes`, `get_weather`, `get_air_quality`, `get_user_places`, and in F10 `add_watched_place`, which needs approval).
-- The agent and its environment are created once by `npm run agent:setup`, and their IDs are stored in `services/agent-service/.env`.
-- Cost guards: `AGENT_ENABLED` (off by default), a per-place debounce, a daily cap, and a per-session dollar budget.
-- Managed Agents is in beta, bills session runtime on top of tokens, and keeps session history until it's deleted. The swap-in alternative is the Messages API Tool Runner, which would change only `services/agent-service/src/agent/*`.
+- **We run the agent loop ourselves** with **LangGraph.js**, using **LangChain.js** building blocks: `ChatAnthropic` (`claude-opus-5-5`), tools defined with zod (`search_events`, `get_event`, `historical_quakes`, `get_weather`, `get_air_quality`, `get_user_places`, `search_knowledge`, and in F10 `add_watched_place`, which needs approval).
+- **Briefing graph:** `research ⇄ tools → write → check` (the check grades the draft against a rubric and can send it back once). **Chat graph:** `agent ⇄ tools`. Code in `services/agent-service/src/agent/*`.
+- **One graph thread per briefing and per chat.** The `MongoDBSaver` checkpointer saves state after every step in `ep_agent`, so runs resume after a restart and chats remember earlier messages.
+- **Approvals (F10):** the `approval` node calls `interrupt()`; `POST /api/approvals/:toolCallId` resumes the thread with `Command({ resume })`.
+- **RAG (F11):** Hugging Face `Xenova/all-MiniLM-L6-v2` (transformers.js, local, no key) embeds briefings and notable events into `ep_agent.embeddings`; `search_knowledge` ranks them by cosine similarity in agent-service (Atlas-only `$vectorSearch` isn't available locally).
+- Cost guards: `AGENT_ENABLED` (off by default), a per-place debounce, a daily cap, and a token budget per run (`AGENT_RUN_MAX_TOKENS`). Tests use LangChain's fake chat model, so they never call Claude.
 
 ## 7. Environment variables (root `.env`)
 
@@ -168,9 +173,8 @@ MongoDB runs on host port **27018**, with one database per service.
 | `AUTH_URL` … `AGENT_URL` | `http://localhost:4001` … `:4006` | gateway, services calling each other |
 | `USGS_POLL_SECONDS` / `EONET_POLL_MINUTES` / `WEATHER_POLL_MINUTES` | `60` / `10` / `30` | ingest-service |
 | `AGENT_ENABLED` | `false` | agent-service |
-| `AGENT_SESSION_BUDGET_USD` / `AGENT_DAILY_BRIEFING_CAP` | `0.50` / `20` | agent-service |
+| `AGENT_RUN_MAX_TOKENS` / `AGENT_DAILY_BRIEFING_CAP` | `60000` / `20` | agent-service |
 | `ANTHROPIC_API_KEY` | (optional; or use `ant auth login`) | agent-service |
-| `AGENT_ID` / `AGENT_VERSION` / `ENVIRONMENT_ID` | written by `agent:setup` into `services/agent-service/.env` | agent-service |
 | `TEMPLATE_PORT` | `4099` | template-service (F0 learning example) |
 
 [`.env.example`](../.env.example) is the source of truth and documents every variable. Variables are added to it as each feature lands. `loadConfig()` in `packages/common/src/config.ts` reads the repo-root `.env` (real environment variables win) and validates everything with zod at startup.
@@ -181,18 +185,18 @@ MongoDB runs on host port **27018**, with one database per service.
 earth-pulse/
   package.json · tsconfig.base.json · tsconfig.json · vitest.config.ts · docker-compose.yml · .env.example
   infra/kafka/create-topics.sh
-  packages/common/src/       config · logger · redis · mongo · geo · events/ · kafka/ · http/ · auth/jwt
+  packages/common/src/       config · logger · redis · mongo · geo · events/ · kafka/ · http/ · auth/jwt · sources/usgs (shared USGS normalizer, F4)
   packages/common/test/      unit tests (Vitest)
   services/_template/        F0 learning example (port 4099)
   services/auth-service/     src/{index,app,users,token-store}.ts + test/
   services/gateway/          src/{index,app,policy,middleware,live}.ts + test/
-  services/ingest-service/   src/{index,usgs,poller,leader,health}.ts + test/ (fixtures/usgs-feed.json)
-  services/event-service/    src/{index,model,logic,store,views}.ts + test/
+  services/ingest-service/   src/{index,poller,leader,health}.ts + test/ (uses the shared USGS normalizer)
+  services/event-service/    src/{index,model,logic,store,views}.ts + test/ (replays: 24 h expireAt TTL, kept out of Redis views)
+  tools/replayer/            src/{index,plan,scenarios}.ts + test/ (F4)
   apps/web/                  src/{main.tsx, auth/, live/, theme/, layout/, pages/, components/, lib/, earth/} + test/
                              earth/ = the Live Earth globe: EarthGlobe, dayNightMaterial, sun, style, data, useQuakes, lists, sheet
                              public/textures/ (copied by `npm run textures -w @earth-pulse/web`)
   docs/                      these docs + learn/ lessons
   --- still to come ---
   services/places-service/ (F6) · services/alert-service/ (F7) · services/agent-service/ (F9)
-  tools/replayer/ (F4)
 ```
