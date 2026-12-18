@@ -1,0 +1,296 @@
+# Glossary: every word, explained simply
+
+Each entry gives a **plain explanation** and then **how Earth Pulse uses it**. New words are added as each feature is built. The tag in brackets shows the feature where you first meet it for real.
+
+Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · [F](#f) · [G](#g) · [H](#h) · [I](#i) · [J](#j) · [K](#k) · [L](#l) · [M](#m) · [N](#n) · [O](#o) · [P](#p) · [R](#r) · [S](#s) · [T](#t) · [U](#u) · [V](#v) · [W](#w) · [Z](#z)
+
+---
+
+## 0–9
+
+**2dsphere index** [F2]: MongoDB's index for locations on a round Earth. It makes "near" and "within" queries fast.
+
+## A
+
+**AI agent** [F9]: an AI model that doesn't just answer once. It *decides which tools to use*, uses them, reads the results, and keeps going until the job is done, like a research assistant who can look things up.
+*In Earth Pulse:* Claude investigates an alert by calling our tools (quake history, weather, nearby events), then writes a briefing.
+
+**API (Application Programming Interface)** [F1]: a menu of requests one program can make to another, and what it gets back. Like a restaurant menu: you don't go into the kitchen, you order from the menu.
+*In Earth Pulse:* `GET /api/events` is one item on our menu.
+
+**API gateway** [F1]: the single front door for all requests. It checks who you are, applies limits, and sends you to the right room.
+*In Earth Pulse:* `gateway` on port 4000. The browser only ever talks to it.
+
+**Approval (human-in-the-loop)** [F10]: the AI must ask a person before doing something that changes things. The person clicks Approve or Deny.
+*In Earth Pulse:* the agent can *suggest* watching a new place, but only you can say yes.
+
+**Attribution**: giving credit to whoever provides data.
+*In Earth Pulse:* the footer credits USGS, NASA and Open-Meteo.
+
+**Authentication / Authorization** [F1]: authentication answers "who are you?" (logging in). Authorization answers "what are you allowed to do?".
+*In Earth Pulse:* login proves who you are, and then you can only see *your own* places.
+
+## B
+
+**Backend** [F1]: the part of an app that runs on servers, not in your browser. It stores data, does the work, and answers requests.
+
+**Backoff (retry with backoff)** [F0]: when something fails, try again after a short wait, waiting longer each time, like coming back to a closed shop a bit later each time.
+*In Earth Pulse:* a failing Kafka message is retried after 0.2 s, then 1 s, then sent to the dead-letter topic.
+
+**Bearing** [F7]: the compass direction from one point to another (N, NE, E…).
+*In Earth Pulse:* "M5.2 quake 120 km **NE** of Pune".
+
+**bcrypt / hashing** [F1]: turning a password into scrambled text that can't be turned back. To check a login, we hash what you typed and compare.
+*In Earth Pulse:* we never store your real password, only its bcrypt hash.
+
+**Bottom sheet** [F3]: a panel that slides up from the bottom of a phone screen and can be dragged taller or shorter.
+*In Earth Pulse:* event details on phones.
+
+## C
+
+**Cache** [F2]: a quick-to-reach copy of something that's slow to get, kept for a short time. Like writing a phone number on a sticky note instead of looking it up every time.
+*In Earth Pulse:* Redis caches event lists (15 s), geocoding (24 h) and weather (15 min).
+
+**Centroid** [F5]: the middle point of a shape.
+*In Earth Pulse:* a wildfire area (polygon) is shown as a marker at its centroid.
+
+**Claude** [F9]: Anthropic's AI model. We use the model `claude-opus-5-5`.
+
+**Client** [F1]: the program that asks for things, usually your browser. The **server** answers.
+
+**Compacted topic** [F6]: a Kafka topic that keeps **only the latest message for each key**, forever. Like a contacts list that keeps each person's newest phone number, not every number they ever had.
+*In Earth Pulse:* `places.changes` keeps the latest version of every place, so other services can rebuild their place list at any time.
+
+**Component (React)** [F1]: a reusable piece of UI, like a button, a card or the whole globe, written as a function.
+
+**Consumer** [F2]: a program that **reads** messages from a Kafka topic.
+
+**Consumer group** [F0, F2]: a team of consumers sharing the work of reading a topic. Each message goes to **one member of each group**, and different groups each get their own copy.
+*In Earth Pulse:* `event-store` and `alert-matcher` are two groups, so both event-service and alert-service see every quake. In F0 the template service's group is `template-demo`.
+
+**Consumer lag** [F0]: how many messages are waiting on a topic that a consumer group hasn't handled yet. 0 means it's all caught up.
+
+**Container** [F0]: a sealed box that holds a program plus everything it needs to run, so it works the same on any computer. Like a lunchbox packed with the whole meal.
+
+**CRUD** [F6]: **C**reate, **R**ead, **U**pdate, **D**elete, the four basic things you do with saved data.
+
+## D
+
+**Database** [F0]: organized, permanent storage for data.
+
+**Dead-letter queue (DLQ)** [F0]: where messages go when they keep failing, so they don't block everything else. Like a "returned mail" box you can inspect later.
+*In Earth Pulse:* each topic has a `.dlq` twin, e.g. `geo.events.raw.dlq`.
+
+**Debounce** [F6, F9]: wait until things calm down before acting once. Like a lift that waits a moment for more people instead of leaving with each one.
+*In Earth Pulse:* search waits 250 ms after you stop typing, and the agent writes one briefing per place per 30 min even if 20 quakes hit.
+
+**Dedup (deduplication)** [F2]: making sure the same thing isn't processed or shown twice.
+
+**Docker image** [F0]: the sealed recipe-and-ingredients box a container is started from, e.g. `mongo:7.0.50`. The part after `:` is the exact version.
+
+**Docker volume** [F0]: storage that lives outside a container, so data survives when the container is stopped or replaced.
+*In Earth Pulse:* `mongo-data`, `redis-data` and `kafka-data`. `npm run infra:reset` deletes them.
+
+**Docker** [F0]: the tool that builds and runs containers.
+**Docker Compose** [F0]: a file (`docker-compose.yml`) that starts several containers together with one command.
+*In Earth Pulse:* `npm run infra:up` starts Mongo, Redis, Kafka and Kafka UI.
+
+## E
+
+**Endpoint** [F1]: one specific address on an API, like `POST /api/auth/login`.
+
+**Envelope (message envelope)** [F0]: the standard wrapper around every Kafka message: `eventId` (a unique tracking number), `type`, `version`, `occurredAt`, `source` and the `payload` (the actual content). Like the label on a parcel.
+
+**Environment variable** [F0]: a setting given to a program from outside its code (ports, passwords, URLs), usually kept in a `.env` file.
+*In Earth Pulse:* `.env.example` lists them all. Your own `.env` is never committed to git.
+
+**Event** [F2]: (1) a natural event such as a quake or fire; (2) in software, a message saying "something happened". Earth Pulse uses both meanings.
+
+**Event-driven architecture** [F2]: services react to messages about things that happened, instead of constantly asking each other.
+
+**Express** [F1]: a small Node.js library for building web servers and APIs. The "E" in MERN.
+
+## F
+
+**FDSN** [F4]: the USGS service for searching historical earthquakes by place and time.
+
+**Frontend** [F1]: the part of an app you see and click, running in your browser.
+
+## G
+
+**Geocoding** [F6]: turning a place name ("Pune") into coordinates (latitude, longitude).
+
+**GeoJSON** [F2]: a standard way to write map shapes as JSON: Point, LineString (a path) and Polygon (an area). **Coordinates are `[longitude, latitude]`**, longitude first!
+
+**GEO set / GEOSEARCH (Redis)** [F2, F7]: Redis can store points with coordinates and instantly answer "what's within 300 km of here?".
+*In Earth Pulse:* `places:geo` finds which saved places are near a new quake.
+
+## H
+
+**Haversine distance** [F0]: the formula for the distance between two points on a sphere (the Earth).
+
+**Health check** [F0]: a simple endpoint (`/health`) that says whether a service and its connections are OK.
+
+## I
+
+**Idempotency** [F0]: doing the same thing twice has the same effect as doing it once. Important because messages can arrive twice.
+*In Earth Pulse:* every Kafka message has an `eventId`, and we remember processed ids in Redis.
+
+**Index (database)** [F2]: a lookup structure that makes searches fast, like the index at the back of a book.
+*In Earth Pulse:* the **2dsphere index** makes "events near this point" fast.
+
+## J
+
+**JSON** [F0]: a simple text format for data: `{"name": "Tokyo", "lat": 35.68}`.
+
+**JWT (JSON Web Token)** [F1]: a signed "visitor pass" the server gives you after login. You show it with each request. It expires (ours after 15 min) and is renewed with a **refresh token**.
+
+## K
+
+**Kafka** [F0, F2]: a system for passing messages between programs reliably and in order, and keeping them for a while. Picture a post office with labelled conveyor belts: senders drop parcels on a belt, and any number of receivers can read them, at their own pace.
+
+**Kafka UI** [F0]: a web page (http://localhost:8080) for looking inside Kafka: topics, messages, consumer groups.
+
+**Key (Kafka message key)** [F2]: a label on a message. Messages with the same key always go to the same partition, so they stay in order.
+
+**KRaft** [F0]: Kafka's built-in way of managing itself (no extra "ZooKeeper" program needed).
+
+## L
+
+**Latitude / longitude** [F2]: a position on Earth. Latitude is north–south (−90 to 90) and longitude is east–west (−180 to 180).
+
+**Leader lock** [F2]: a short-lived Redis key that says "I'm the one doing this job", so two copies of a service don't both do it.
+
+**Logger** [F0]: code that writes what a program is doing (and its errors) so you can follow along. We use pino.
+
+## M
+
+**Magnitude** [F2]: how strong an earthquake is. Each +1 is about 32× more energy.
+
+**Managed Agents (Claude)** [F9]: an Anthropic service that runs the AI agent's loop for us. We define the agent once and start a session for each job.
+
+**MERN**: **M**ongoDB + **E**xpress + **R**eact + **N**ode.js, a popular JavaScript stack.
+
+**Middleware** [F0]: a step every request passes through on its way to the route, like a security guard or a receptionist checking a form. It can let the request continue, change it, or stop it with an error.
+*In Earth Pulse:* `requireInternal` (checks the internal token) and `requireUser` (reads the user id).
+
+**Microservice** [F0]: a small program that does one job well, working with others. Like stations in a restaurant kitchen (grill, salads, desserts) instead of one cook doing everything.
+
+**MongoDB** [F0]: a database that stores data as flexible JSON-like **documents**. Good with location data. The "M" in MERN.
+**Mongoose** [F1]: a Node.js library that makes MongoDB easier to use, with schemas.
+
+**Monorepo** [F0]: one code repository holding many projects (all our services, the web app and shared code).
+
+## N
+
+**Node.js** [F0]: lets JavaScript/TypeScript run on a computer or server, not just in a browser. The "N" in MERN.
+
+**Normalization** [F2]: converting data from different sources into one common shape.
+*In Earth Pulse:* USGS and NASA data both become **GeoEvents**.
+
+**npm / npm workspaces** [F0]: npm installs JavaScript packages. Workspaces let one repo manage many packages together.
+
+## O
+
+**Offset** [F0, F2]: a message's position number in a Kafka partition. Consumers remember their offset like a bookmark.
+
+**Optimistic update** [F6]: the UI shows your change immediately, assuming it will work, and undoes it if the server says no.
+
+**Outcome / rubric (agent)** [F9]: a checklist describing a good result. The agent's work is graded against it and improved until it passes.
+
+## P
+
+**Partition** [F2]: a topic is split into partitions (lanes) so the work can be shared out. We use 3 per topic.
+
+**Polling** [F2]: asking a source "anything new?" on a timer.
+*In Earth Pulse:* USGS every 60 s.
+
+**package.json** [F0]: the ID card of a JavaScript project: its name, the libraries it needs (dependencies) and its shortcut commands (scripts such as `npm run dev`).
+
+**Port** [F0]: a numbered door on a computer that a program listens on, e.g. the gateway on 4000.
+
+**Port mapping** [F0]: connecting a door on your computer to a door inside a container, written `"27018:27017"` (your 27018 → the container's 27017).
+
+**Producer** [F2]: a program that **writes** messages to a Kafka topic.
+
+**Pub/Sub (Redis)** [F1, F2]: publish/subscribe. One program shouts on a named channel, and everyone listening hears it instantly. Nothing is stored.
+*In Earth Pulse:* `live:global` carries new events to the gateway, which pushes them to browsers.
+
+## R
+
+**Rate limiting** [F1]: capping how many requests someone can make per minute, to stop abuse.
+
+**React** [F1]: a library for building user interfaces from components. The "R" in MERN.
+
+**Read model** [F7]: a copy of data shaped for fast lookups, built from events.
+*In Earth Pulse:* alert-service's `places:geo` in Redis, built from `places.changes`.
+
+**Redis** [F0]: an extremely fast in-memory data store. Great for caches, counters, rankings, locks, geo-search and live messaging. Think of a whiteboard next to the kitchen: quick to read and write, but not where you keep the permanent records.
+
+**Reduced motion** [F3]: an operating-system setting for people who get dizzy from animations. We turn animations off when it's on.
+
+**Refresh token** [F1]: a longer-lived secret used only to get a new access token (JWT) when the old one expires.
+
+**Responsive design** [F1]: one website that rearranges itself to fit phones, tablets and desktops.
+
+**REST** [F1]: a common style of API using URLs and HTTP methods: GET (read), POST (create), PATCH (update), DELETE.
+
+## S
+
+**Schema** [F0]: a description of what shape data must have (fields, types, limits). We check data against schemas with **zod**.
+
+**Server** [F1]: a program (or computer) that waits for requests and answers them.
+
+**Session (agent)** [F9]: one conversation or job with the AI agent, with its own history.
+
+**Severity** [F2]: our 5-level scale: info, minor, moderate, severe, extreme.
+
+**Socket.IO / WebSocket** [F1]: a connection that **stays open**, so the server can push updates to your browser instantly. Like a phone call instead of sending letters.
+
+**Soft delete** [F6]: marking something as deleted instead of erasing it, so it can be restored (Undo).
+
+**Sorted set (Redis)** [F2]: a list kept automatically in order by a score, perfect for leaderboards.
+*In Earth Pulse:* the biggest quakes of the last 24 h.
+
+## T
+
+**Texture** [F3]: an image wrapped around a 3D shape, like the Earth photo on our globe.
+
+**Terminator (day/night)** [F3]: the line between day and night on Earth. Our globe draws it in the right place for the current time.
+
+**three.js** [F3]: a library for 3D graphics in the browser. react-globe.gl is built on it.
+
+**Time-series collection** [F8]: a MongoDB collection optimized for measurements over time (like weather readings).
+
+**Tombstone** [F6]: a message with an empty value meaning "this key was deleted". In a compacted topic it removes the item.
+
+**Tool / tool call (AI)** [F9]: a function the AI is allowed to ask us to run (e.g. `get_weather`). We run it and send back the result.
+
+**Topic (Kafka)** [F0]: a named stream of messages, like one labelled conveyor belt, e.g. `geo.events.raw`.
+
+**tsx** [F0]: a tool that runs TypeScript files directly, and with `tsx watch` restarts them whenever you save a change.
+
+**TTL (time to live)** [F0, F2]: how long data lives before it deletes itself automatically.
+*In Earth Pulse:* the idempotency stamps `idem:*` live for 7 days.
+
+**Type check** [F0]: running the TypeScript compiler only to look for mistakes, without producing any files. `npm run typecheck`.
+
+**TypeScript** [F0]: JavaScript plus types, which catch mistakes before the code runs.
+
+## U
+
+**Upsert** [F2]: "update if it exists, insert if it doesn't".
+
+## V
+
+**Vite** [F1]: the fast development server and build tool for our React app.
+
+**Vitest** [F0]: the tool that runs our automated tests.
+
+## W
+
+**WebSocket**: see *Socket.IO*.
+
+## Z
+
+**zod** [F0]: a library that checks data matches a schema, giving clear errors if it doesn't.

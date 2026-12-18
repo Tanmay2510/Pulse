@@ -1,0 +1,115 @@
+# 🌍 Earth Pulse
+
+**A live 3D view of what the planet is doing right now, with an AI analyst that tells you what it means for the places you care about.**
+
+Earth Pulse streams real earthquakes, wildfires, storms, volcanoes, floods, weather and air quality onto a spinning 3D globe in real time.
+
+1. Save the places that matter to you: home, family, a trip.
+2. When something happens near one of them, you get a live alert.
+3. An AI agent (Claude) then writes a plain-language risk briefing: what happened, how far away, how unusual it is there, what the weather means, and sensible next steps.
+
+> ⚠️ Earth Pulse is an informational learning project, **not an official warning system**. Always follow your local authorities.
+
+## Status
+
+🚧 **Being built one feature at a time.** See [ROADMAP.md](ROADMAP.md) for progress. **Done so far: F0 (Foundation)**: the infrastructure, the shared code and a learning example service. The app itself starts appearing from F1.
+
+## What it's built with
+
+| Part | Tech |
+|---|---|
+| Frontend | React + Vite + TypeScript, Tailwind, react-globe.gl (three.js), TanStack Query, Socket.IO client |
+| Backend | Node.js 26 + Express microservices (TypeScript) |
+| Database | MongoDB 7 (GeoJSON + 2dsphere indexes, time-series collections) |
+| Messaging | Apache Kafka (KRaft), including a compacted topic |
+| Speed layer | Redis 7: GEO search, rankings, caching, rate limits, pub/sub |
+| AI agent | Claude Managed Agents (`claude-opus-5-5`) with custom tools |
+| Infra | Docker Compose |
+
+How the pieces fit together: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). New to all this? Start with [docs/learn/00-big-picture.md](docs/learn/00-big-picture.md).
+
+## Prerequisites
+
+- **Node.js 26** (`node -v`)
+- **Docker Desktop**, installed and **running** (`docker info` should work)
+- **Git**
+- For the AI features only (F9+): Claude credentials. Run `ant auth login`, or set `ANTHROPIC_API_KEY`.
+
+> This project's MongoDB and Redis run in Docker on ports **27018** and **6380**, so they don't clash with a MongoDB or Redis already installed on your machine (27017 / 6379).
+
+## Quick start
+
+Run these in PowerShell from the project folder, with Docker Desktop open.
+
+1. Create your settings file (first time only). Then open `.env` and set `INTERNAL_TOKEN` to a long random string:
+
+   ```powershell
+   Copy-Item .env.example .env
+   ```
+
+2. Install the libraries:
+
+   ```powershell
+   npm install
+   ```
+
+3. Start MongoDB, Redis, Kafka and Kafka UI, and create the Kafka topics:
+
+   ```powershell
+   npm run infra:up
+   ```
+
+4. Start the services (right now that's the F0 template service on port 4099):
+
+   ```powershell
+   npm run dev
+   ```
+
+5. Check it's healthy:
+
+   ```powershell
+   Invoke-RestMethod http://localhost:4099/health
+   ```
+
+Other useful commands:
+
+| Command | What it does |
+|---|---|
+| `npm test` | Run the automated tests |
+| `npm run typecheck` | Check the TypeScript for mistakes |
+| `npm run infra:status` | Show the containers and whether they're healthy |
+| `npm run infra:down` | Stop the containers (data is kept) |
+| `npm run infra:reset` | Stop the containers **and delete all their data** |
+| `npm run topics` | Re-create any missing Kafka topics |
+
+## Ports
+
+| What | URL / port |
+|---|---|
+| Web app | http://localhost:5173 |
+| API gateway | http://localhost:4000 |
+| Kafka UI | http://localhost:8080 |
+| Services | auth 4001 · ingest 4002 · places 4003 · event 4004 · alert 4005 · agent 4006 |
+| MongoDB / Redis / Kafka | 27018 / 6380 / 9092 |
+
+## Documentation
+
+| Doc | What's inside |
+|---|---|
+| [PROMPT.md](PROMPT.md) | The full spec: every feature with acceptance criteria |
+| [ROADMAP.md](ROADMAP.md) | Progress checklist and how each feature is built |
+| [CLAUDE.md](CLAUDE.md) | Working rules for Claude Code in this repo |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Services, Kafka topics, Redis keys, Mongo collections |
+| [docs/API_CONTRACTS.md](docs/API_CONTRACTS.md) | REST endpoints, live socket events, Kafka message shapes |
+| [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md) | The public data feeds and how we use them |
+| [docs/UI_GUIDE.md](docs/UI_GUIDE.md) | Responsive layout, colors, globe layers, interactions |
+| [docs/GLOSSARY.md](docs/GLOSSARY.md) | Every technical word, explained simply |
+| [docs/learn/](docs/learn/README.md) | Beginner lessons, one per feature |
+
+## Data and credits
+
+- Earthquakes: **U.S. Geological Survey (USGS)** Earthquake Hazards Program (public domain)
+- Natural events: **NASA EONET** (Earth Observatory Natural Event Tracker)
+- Weather, air quality and geocoding: **[Open-Meteo.com](https://open-meteo.com/)** (CC BY 4.0)
+- Globe imagery: **NASA Blue Marble** (public domain), via the three-globe example textures
+- 3D globe: [react-globe.gl](https://github.com/vasturiano/react-globe.gl) by Vasco Asturiano

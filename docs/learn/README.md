@@ -1,0 +1,82 @@
+# Learn Earth Pulse 📚
+
+These lessons teach the project **as we build it**, one feature at a time. They assume **no prior knowledge**: every technical word is explained the first time, or linked to the [glossary](../GLOSSARY.md).
+
+**Start here:** [00: The big picture](00-big-picture.md), what we're building and what every piece of tech does, in plain words.
+
+## Lessons
+
+A lesson is written **after** its feature is built and tested.
+
+| # | Lesson | Status |
+|---|---|---|
+| 00 | [The big picture](00-big-picture.md) | ✅ ready |
+| F0 | [Foundation: monorepo, Docker, Kafka/Redis/Mongo first look](F0-foundation.md) | ✅ ready |
+| F1 | Auth, gateway and the app shell | ⏳ after F1 |
+| F2 | The live earthquake pipeline | ⏳ after F2 |
+| F3 | The 3D Live Earth | ⏳ after F3 |
+| F4 | Replaying history | ⏳ after F4 |
+| F5 | NASA natural events | ⏳ after F5 |
+| F6 | My Places | ⏳ after F6 |
+| F7 | Alerts and notifications | ⏳ after F7 |
+| F8 | Weather and air quality | ⏳ after F8 |
+| F9 | AI risk briefings | ⏳ after F9 |
+| F10 | Human-in-the-loop approvals | ⏳ after F10 |
+| F11 | Chatting with the agent | ⏳ after F11 |
+| F12 | Stats and the timeline | ⏳ after F12 |
+| F13 | Production polish | ⏳ after F13 |
+
+When a lesson is written, its row links to `F<n>-<short-name>.md` and the status becomes ✅.
+
+---
+
+## Lesson template
+
+Every lesson file follows this shape. Keep it friendly, short and concrete.
+
+```markdown
+# F<n>: <Feature name>
+
+> **In one sentence:** what this feature does for the user.
+> **Time to read:** ~10 min · **New words:** word, word, word (→ glossary)
+
+## 1. What we built and why
+The user-visible result, plus why the app needs it. 3–6 sentences.
+
+## 2. The ideas behind it (analogy first)
+For each new concept:
+- 🧠 **Analogy:** everyday comparison.
+- ⚙️ **The real thing:** what it actually is, in plain words.
+- 🌍 **In Earth Pulse:** exactly where and how we use it.
+
+## 3. How the data flows
+A small diagram (text arrows), then a numbered walk-through:
+USGS → ingest-service → Kafka topic → event-service → MongoDB → browser
+
+## 4. The files we touched
+| File | What it does (one line) |
+(links to the real files, most important first, with 1–2 tiny code excerpts explained line by line)
+
+## 5. Try it yourself
+Numbered steps with exact PowerShell commands and what you should see,
+e.g. open Kafka UI → topic → messages.
+
+## 6. What can go wrong (and how you'd notice)
+2–3 realistic failures, their symptoms, and the fix.
+
+## 7. Check yourself
+3–5 questions.
+<details><summary>Answers</summary>
+…
+</details>
+
+## 8. Words to know
+Links to the glossary entries used in this lesson.
+```
+
+**Teaching style rules** (also in [CLAUDE.md](../../CLAUDE.md)):
+- Assume zero prior knowledge.
+- Analogy first, then the real thing.
+- Point at real files and screens.
+- Explain *why*, not just *what*.
+- Short sections. No unexplained jargon.

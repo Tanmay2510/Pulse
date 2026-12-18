@@ -1,0 +1,217 @@
+# API contracts
+
+Every shape the parts of Earth Pulse exchange: REST endpoints, live socket events and Kafka messages. Keep this file in sync with the code. The zod schemas in `packages/common/src/events` and in each service are the source of truth once they exist.
+
+## 1. Conventions
+
+- **Base URL (browser):** `http://localhost:5173/api/...` in dev (Vite proxies it to the gateway at `:4000`).
+- **Auth:** `Authorization: Bearer <accessToken>`. The gateway verifies it and forwards `x-user-id` to the service.
+- **Internal calls** (service → service, never through the gateway) send `x-internal-token: <INTERNAL_TOKEN>`. User-scoped internal calls also send `x-user-id`.
+- **Errors:** always `{ "error": { "code": "VALIDATION_FAILED", "message": "…", "details": { … } } }`.
+  - Common codes: `VALIDATION_FAILED` (400), `UNAUTHORIZED` (401), `FORBIDDEN` (403), `NOT_FOUND` (404), `CONFLICT` (409), `RATE_LIMITED` (429), `UPSTREAM_FAILED` (502), `INTERNAL` (500).
+- **Times** are ISO 8601 strings in UTC. **Distances** are kilometres. **Coordinates** are `lat` / `lon` in query strings and `[lon, lat]` in GeoJSON.
+- **Auth column:** 🔓 public · 🔒 logged in · 🛠 internal only.
+
+## 2. REST endpoints (through the gateway)
+
+### Auth (auth-service, F1)
+
+| Method | Path | Auth | Body → Response |
+|---|---|---|---|
+| POST | `/api/auth/register` | 🔓 | `{name, email, password}` → `{user, accessToken, refreshToken}` |
+| POST | `/api/auth/login` | 🔓 | `{email, password}` → `{user, accessToken, refreshToken}` |
+| POST | `/api/auth/refresh` | 🔓 | `{refreshToken}` → `{accessToken, refreshToken}` (old refresh token is revoked) |
+| POST | `/api/auth/logout` | 🔒 | `{refreshToken}` → `204` |
+| GET | `/api/auth/me` | 🔒 | → `{user}` |
+
+`user = { id, name, email, createdAt }`. Password: 8–128 characters.
+
+### Gateway (F1)
+
+| Method | Path | Auth | Response |
+|---|---|---|---|
+| GET | `/api/health` | 🔓 | `{status, services: {auth: "ok", …}}` |
+
+### Events and sources (event-service, ingest-service: F2, F5, F8, F12)
+
+| Method | Path | Auth | Query / Body → Response |
+|---|---|---|---|
+| GET | `/api/events` | 🔓 | `window=1h\|24h\|7d` (default 24h), `categories=a,b`, `minMagnitude`, `status=open\|all`, `limit≤5000` → `{events: GeoEventDoc[]}` |
+| GET | `/api/events/near` | 🔓 | `lat, lon, radiusKm≤2000, window, categories` → `{events: (GeoEventDoc & {distanceKm})[]}` |
+| GET | `/api/events/:id` | 🔓 | → `{event: GeoEventDoc}` (with `revisions`) |
+| GET | `/api/stats` | 🔓 | → `{topQuakes24h[], countsByCategory: {"24h": {…}, "7d": {…}}, quakesPerHour24h[], generatedAt}` (F12) |
+| GET | `/api/weather/:placeId` | 🔒 | `hours≤168` (default 48) → `{readings: WeatherReading[]}` (owned places only; F8) |
+| GET | `/api/sources` | 🔓 | → `{sources: [{name, lastPollAt, lastOkAt, lastError, lastCount, emittedTotal, healthy}]}` |
+
+### Places (places-service, F6)
+
+| Method | Path | Auth | Body → Response |
+|---|---|---|---|
+| GET | `/api/places` | 🔒 | → `{places: Place[]}` |
+| POST | `/api/places` | 🔒 | `PlaceInput` → `{place}` (max 20 per user → `409`) |
+| PATCH | `/api/places/:id` | 🔒 | partial `PlaceInput` → `{place}` |
+| DELETE | `/api/places/:id` | 🔒 | → `{place}` (soft delete; publishes a tombstone) |
+| POST | `/api/places/:id/restore` | 🔒 | → `{place}` (undo) |
+| GET | `/api/geocode` | 🔒 | `q` (≥2 chars) → `{results: [{name, admin1, country, countryCode, lat, lon, population}]}` |
+| GET | `/internal/places` | 🛠 | `userId` → `{places}` |
+| POST | `/internal/places` | 🛠 | `{userId, ...PlaceInput}` → `{place}` (used by the agent after approval, F10) |
+
+`PlaceInput = { name (1–60), label: "home"|"family"|"trip"|"other", lat, lon, radiusKm (10–1000), minMagnitude (2.5–8.0), categories: string[] (≥1) }`
+
+### Alerts and notifications (alert-service, F7)
+
+| Method | Path | Auth | Query / Body → Response |
+|---|---|---|---|
+| GET | `/api/alerts` | 🔒 | `placeId?, limit≤100, before?` → `{alerts: Alert[]}` |
+| POST | `/api/alerts/:id/read` | 🔒 | → `{alert}` |
+| GET | `/api/notifications` | 🔒 | `limit≤100, before?` → `{notifications: Notification[]}` |
+| GET | `/api/notifications/unread-count` | 🔒 | → `{count}` |
+| POST | `/api/notifications/:id/read` | 🔒 | → `{notification}` |
+| POST | `/api/notifications/read-all` | 🔒 | → `{updated}` |
+
+### Briefings, approvals and chat (agent-service, F9–F11)
+
+| Method | Path | Auth | Body → Response |
+|---|---|---|---|
+| GET | `/api/briefings` | 🔒 | `placeId?, severity?, unread?, limit≤50, before?` → `{briefings: Briefing[]}` |
+| GET | `/api/briefings/:id` | 🔒 | → `{briefing}` |
+| POST | `/api/briefings/:id/read` | 🔒 | → `{briefing}` |
+| POST | `/api/approvals/:toolUseId` | 🔒 | `{decision: "allow"\|"deny"}` → `{approval}` (F10) |
+| POST | `/api/chats` | 🔒 | `{title?}` → `{chat}` (F11) |
+| GET | `/api/chats` | 🔒 | → `{chats: ChatSummary[]}` |
+| GET | `/api/chats/:id` | 🔒 | → `{chat}` (with messages) |
+| POST | `/api/chats/:id/messages` | 🔒 | `{text (1–2000)}` → `202 {accepted: true}`; the reply arrives over the socket |
+
+### Service health (every service)
+
+`GET /health` (direct, not through the gateway) → `200 {status: "ok", service, checks: {mongo?: "ok", redis: "ok", kafka: "ok"}}`, or `503` with `status: "degraded"` and the failing check as `"error: <reason>"`. Each check has a 2 s limit.
+
+### Template service (F0 learning example, port 4099, not behind the gateway)
+
+| Method | Path | Auth | Body → Response |
+|---|---|---|---|
+| POST | `/demo/publish` | 🔓 | `{text (1–200), shouldFail?: boolean, eventId?: uuid}` → `202 {published: Envelope}` (reuse an `eventId` to demo duplicates) |
+| GET | `/demo/received` | 🔓 | → `{received: [{eventId, text, partition, offset, at}]}` (last 20 processed) |
+| GET | `/internal/ping` | 🛠 | → `{pong: true}` |
+
+## 3. Live socket events (Socket.IO, server → browser)
+
+Connect to `/socket.io` with `auth: { token: accessToken }`, or without a token for public events only. Every socket joins room `global`; logged-in sockets also join `user:{userId}`. Services publish to Redis channels as `{ event, data }`, and the gateway emits `data` under the name `event`.
+
+| Event | Room | Data | Sent by | Feature |
+|---|---|---|---|---|
+| `event:upserted` | global | `GeoEventDoc` | event-service | F2 |
+| `alert:created` | user | `Alert` | alert-service | F7 |
+| `notification:new` | user | `Notification` | alert-service, agent-service | F7 |
+| `briefing:progress` | user | `{briefingId, status, label, at}` | agent-service | F9 |
+| `briefing:ready` | user | `{briefingId, placeId, status}` | alert-service (after `briefings.ready`) | F9 |
+| `approval:requested` | user | `{approvalId, toolUseId, briefingId?, chatId?, name, input, description}` | agent-service | F10 |
+| `approval:resolved` | user | `{toolUseId, decision, result?}` | agent-service | F10 |
+| `chat:message` | user | `{chatId, messageId, role: "assistant", text, done}` | agent-service | F11 |
+| `chat:progress` | user | `{chatId, label}` | agent-service | F11 |
+
+The browser sends nothing over the socket; all actions use REST.
+
+## 4. Kafka messages
+
+### 4.1 Envelope (every message value, except tombstones)
+
+```ts
+type Envelope<T> = {
+  eventId: string;      // UUID, used for idempotency
+  type: string;         // e.g. "geo.event.upserted"
+  version: 1;
+  occurredAt: string;   // ISO time the message was created
+  source: string;       // producing service, e.g. "ingest-service"
+  payload: T;
+};
+```
+
+### 4.2 Payloads
+
+```ts
+// geo.events.raw · type "geo.event.upserted"
+type GeoEvent = {
+  id: string;                 // "usgs:us7000abcd" | "eonet:EONET_27088" | "open-meteo:{placeId}:{kind}:{hour}" | "replay:{scenario}:{usgsId}"
+  source: "usgs" | "eonet" | "open-meteo";
+  externalId: string;
+  category: string;           // "earthquakes" | EONET ids ("wildfires", "severeStorms", "volcanoes", "floods",
+                              //  "landslides", "seaLakeIce", "snow", "drought", "dustHaze", "tempExtremes",
+                              //  "manmade", "waterColor") | "weather" | "airQuality"
+  title: string;
+  time: string;               // when it happened / started
+  sourceUpdatedAt: string;    // last update at the source
+  status: "open" | "closed";
+  severity: "info" | "minor" | "moderate" | "severe" | "extreme";
+  magnitude?: number;         // quake magnitude, storm wind (kts), AQI, gust km/h…
+  magnitudeUnit?: string;     // "Mw" | "ml" | "kts" | "acres" | "usAqi" | "km/h" …
+  location: { lon: number; lat: number };
+  track?: Array<[number, number]>;   // [lon, lat] points, oldest → newest (storms)
+  url?: string;               // link to the source page
+  details: Record<string, unknown>;  // usgs: depthKm, magType, place, tsunami, felt, alert, sig, status
+                                     // eonet: categories, sources, geometryType, polygon?
+                                     // open-meteo: placeId, kind, value, threshold
+  replay?: { scenario: string; originalTime: string };
+};
+
+// GeoEventDoc (what the REST API and sockets return) = GeoEvent plus:
+//   lastSeenAt, revisions: [{at, magnitude?, title}], location as GeoJSON Point, track as GeoJSON LineString
+
+// places.changes · key = placeId · type "place.upserted" · value null = tombstone (deleted)
+type Place = {
+  id: string; userId: string; name: string; label: "home" | "family" | "trip" | "other";
+  lat: number; lon: number; radiusKm: number; minMagnitude: number; categories: string[];
+  createdAt: string; updatedAt: string;
+};
+
+// weather.readings · key = placeId · type "weather.reading.recorded"
+type WeatherReading = {
+  placeId: string; time: string; lat: number; lon: number;
+  temperatureC: number; windKmh: number; gustKmh: number; precipitationMm: number; weatherCode: number;
+  usAqi: number | null; pm25: number | null;
+};
+
+// alerts.created · key = userId · type "alert.created"
+type Alert = {
+  id: string; userId: string; placeId: string; placeName: string;
+  eventId: string;
+  event: Pick<GeoEvent, "title" | "category" | "severity" | "magnitude" | "magnitudeUnit" | "time" | "location" | "url">;
+  distanceKm: number; bearing: "N" | "NE" | "E" | "SE" | "S" | "SW" | "W" | "NW";
+  reason: "match" | "nearby-on-add";
+  briefingId?: string; read: boolean; createdAt: string;
+};
+
+// briefings.ready · key = userId · type "briefing.ready"
+type BriefingReady = {
+  briefingId: string; userId: string; placeId: string; alertIds: string[];
+  status: "done" | "failed" | "skipped"; summary?: string; // first lines of the report
+};
+```
+
+### 4.3 Other shapes used above
+
+```ts
+type Notification = { id: string; userId: string; kind: "alert" | "briefing" | "approval";
+  title: string; body: string; link: string; read: boolean; createdAt: string };
+
+type Briefing = { id: string; userId: string; placeId: string; placeName: string;
+  alertIds: string[]; eventIds: string[];
+  status: "queued" | "running" | "done" | "failed" | "skipped";
+  progress: Array<{ at: string; label: string }>; report?: string; // markdown
+  approvals: Array<{ toolUseId: string; name: string; input: unknown; status: "pending" | "allowed" | "denied" }>;
+  read: boolean; createdAt: string; completedAt?: string; error?: string };
+```
+
+### 4.4 Severity rules (shared, pure functions in `packages/common`)
+
+| Kind | info | minor | moderate | severe | extreme |
+|---|---|---|---|---|---|
+| Earthquake (magnitude) | < 3.0 | 3.0–4.4 | 4.5–5.9 | 6.0–6.9 | ≥ 7.0 |
+| Storm (wind, kts) | — | < 34 | 34–63 | 64–95 | ≥ 96 |
+| Wildfire / flood / landslide | — | — | always | — | — |
+| Volcano | — | — | — | always | — |
+| Other EONET categories | — | always | — | — | — |
+| Wind gusts (km/h) | — | — | — | 75–99 | ≥ 100 |
+| Temperature | — | — | — | ≥ 40 °C or ≤ −20 °C | — |
+| Precipitation (mm / 15 min) | — | — | — | ≥ 7.5 | — |
+| US AQI | — | — | 151–200 | 201–300 | ≥ 301 |

@@ -1,0 +1,170 @@
+# Architecture
+
+> New to these words? Each one is explained in [GLOSSARY.md](GLOSSARY.md), and the big picture in plain language is in [learn/00-big-picture.md](learn/00-big-picture.md).
+
+## 1. Overview
+
+```
+                       ┌──────────────────────────────────────────────┐
+ Browser               │ React + Vite · 3D globe · TanStack Query      │
+ (phone / desktop)     └───────────────┬───────────────▲──────────────┘
+                         HTTP /api/*    │               │ WebSocket (Socket.IO)
+                                        ▼               │
+                       ┌──────────────────────────────────────────────┐
+                       │ gateway :4000  JWT · rate limit · proxy · IO  │◄── Redis pub/sub live:*
+                       └──┬──────┬──────┬──────┬──────┬──────┬────────┘
+                          ▼      ▼      ▼      ▼      ▼      ▼
+                       auth   places  event  alert  agent  ingest
+                       :4001  :4003   :4004  :4005  :4006  :4002
+                                                                ▲
+                       USGS · NASA EONET · Open-Meteo ───────────┘ (polled)
+
+ Kafka:
+   ingest ─► geo.events.raw ─┬─► event-service   (group event-store)
+                             └─► alert-service   (group alert-matcher)
+   places ─► places.changes (compacted) ─┬─► alert-service  (group alert-places, replayed from start)
+                                         └─► ingest-service (group ingest-weather-places, replayed from start)
+   ingest ─► weather.readings ─► event-service (group weather-store)
+   alert  ─► alerts.created   ─► agent-service (group agent-briefings)
+   agent  ─► briefings.ready  ─► alert-service (group alert-briefings)
+
+ Claude Managed Agents (Anthropic-hosted agent loop) ◄──► agent-service (runs the custom tools)
+```
+
+**Principles**
+- Each service owns its data. No service reads another service's database.
+- Services talk through **Kafka events** (things that happened) or **internal REST** (questions that need an answer now, protected by `x-internal-token`).
+- The **gateway is the only public door**. It checks who you are, then forwards the request with `x-user-id`.
+- **Redis** is the fast layer: matching, rankings, caches, locks, limits and live pushes. **MongoDB** is the durable record.
+
+## 2. Services
+
+| Service | Port | Owns (Mongo DB) | Responsibility | Built in |
+|---|---|---|---|---|
+| `gateway` | 4000 | — | Public entry, JWT check, denylist check, rate limits, proxy, Socket.IO hub | F1 |
+| `auth-service` | 4001 | `ep_auth` | Users, password hashing, access/refresh tokens | F1 |
+| `ingest-service` | 4002 | — | Polls USGS / EONET / Open-Meteo, normalizes to GeoEvents, publishes to Kafka, tracks source health | F2, F5, F8 |
+| `places-service` | 4003 | `ep_places` | Watched places CRUD, geocoding, publishes `places.changes` | F6 |
+| `event-service` | 4004 | `ep_events` | Stores events and weather readings, geo queries, stats, pushes `live:global` | F2, F8, F12 |
+| `alert-service` | 4005 | `ep_alerts` | Matches events to places, alerts, notifications, pushes `live:user:*` | F7 |
+| `agent-service` | 4006 | `ep_agent` | Claude agent sessions: briefings, approvals, chat | F9–F11 |
+| `web` | 5173 | — | React app (Vite dev server proxies `/api` and `/socket.io` to 4000) | F1+ |
+| `tools/replayer` | — | — | CLI that replays historic quakes into Kafka | F4 |
+| `services/_template` | 4099 | `ep_template` | **Learning example only.** Shows how a service is wired, with a Kafka demo on `demo.events`. Copy it to start a new service | F0 |
+
+Shared code lives in `packages/common` (config, logger, Kafka/Redis/Mongo helpers, event schemas, HTTP helpers, geo math). Services import it as `@earth-pulse/common`. npm workspaces link it, and it points straight at the TypeScript source (`src/index.ts`).
+
+## 3. Kafka topics
+
+All topics have **3 partitions** and replication factor 1 (single local broker). Every consumed topic has a matching `<topic>.dlq` dead-letter topic.
+
+| Topic | Key | Value | Producer | Consumers (group) | Notes |
+|---|---|---|---|---|---|
+| `geo.events.raw` | `{source}:{externalId}` | envelope `geo.event.upserted` → GeoEvent | ingest-service, replayer | event-service (`event-store`), alert-service (`alert-matcher`) | Same key → same partition, so updates to one event stay in order |
+| `places.changes` | `placeId` | envelope `place.upserted` → Place, or **`null` tombstone** | places-service | alert-service (`alert-places`), ingest-service (`ingest-weather-places`) | **`cleanup.policy=compact`**: keeps the latest value per place. Consumers reset to earliest on start to rebuild their read models |
+| `weather.readings` | `placeId` | envelope `weather.reading.recorded` → WeatherReading | ingest-service | event-service (`weather-store`) | F8 |
+| `alerts.created` | `userId` | envelope `alert.created` → Alert | alert-service | agent-service (`agent-briefings`) | F7 / F9 |
+| `briefings.ready` | `userId` | envelope `briefing.ready` → BriefingReady | agent-service | alert-service (`alert-briefings`) | F9 |
+| `demo.events` | `eventId` | envelope `demo.message` → `{text, shouldFail}` | template-service | template-service (`template-demo`) | **Learning only** (F0 demo of idempotency, retries and DLQ) |
+
+**How consumers handle messages** (`packages/common/src/kafka/consumer-core.ts`):
+1. A tombstone (`null` value) goes to `onTombstone`.
+2. An invalid envelope goes straight to `.dlq`.
+3. An already-seen `eventId` for this group is skipped.
+4. Otherwise the handler runs, with up to 3 tries (backoff 0.2 s, 1 s); if it still fails, the message goes to `.dlq` with `{reason, error, attempts, groupId, failedAt, original}`.
+
+Local listeners: `localhost:9092` from the host, `kafka:29092` from containers. Kafka UI: http://localhost:8080.
+
+## 4. Redis keys
+
+Redis runs on host port **6380**. TTL means the key deletes itself after that time.
+
+| Key pattern | Type | TTL | Owner | Purpose |
+|---|---|---|---|---|
+| `idem:{groupId}:{eventId}` | string | 7 d | common Kafka wrapper | Process each message once per consumer group |
+| `rl:{scope}:{id}:{window}` | string (counter) | 60 s | gateway | Rate limiting (fixed one-minute window) |
+| `socket.io#*` | pub/sub channels | — | gateway | Socket.IO Redis adapter |
+| `live:global` | pub/sub channel | — | event-service → gateway | Live events for every viewer |
+| `live:user:{userId}` | pub/sub channel | — | alert-service, agent-service → gateway | Live alerts, notifications, briefing progress, chat for one user |
+| `refresh:{token}` | string → userId | 30 d | auth-service | Refresh tokens (rotated on use) |
+| `deny:jti:{jti}` | string | ≤ 15 min | auth-service (gateway reads) | Logged-out access tokens |
+| `lock:ingest:leader` | string | 90 s (renewed) | ingest-service | Only one poller instance at a time |
+| `dedup:{source}:{externalId}:{version}` | string | 48 h | ingest-service | Publish only new or changed events |
+| `source:{usgs\|eonet\|open-meteo}` | hash | — | ingest-service | Source health: lastPollAt, lastOkAt, lastError, lastCount, emittedTotal |
+| `ingest:places` | hash placeId → {lat,lon} | — | ingest-service | Places to fetch weather for (built from `places.changes`) |
+| `geo:events:active` | GEO set | — | event-service | Open events from the last 7 days, for fast nearby lookups |
+| `rank:quakes:24h` | sorted set (score = magnitude) | — | event-service | Biggest quakes leaderboard |
+| `time:quakes:24h` | sorted set (score = epoch ms) | — | event-service | Trims the leaderboard to 24 h |
+| `cache:events:{hash}` | string (JSON) | 15 s | event-service | Cached list queries |
+| `cache:stats` | string (JSON) | 60 s | event-service | Cached stats (F12) |
+| `cache:geocode:{query}` | string (JSON) | 24 h | places-service | Geocoding results |
+| `places:geo` | GEO set | — | alert-service | All watched places, for GEOSEARCH matching (rebuilt from `places.changes`) |
+| `place:{placeId}` | string (JSON) | — | alert-service | Place rules + owner, for matching |
+| `alert:dedup:{placeId}:{eventId}` | string | 7 d | alert-service | Fast duplicate-alert guard |
+| `debounce:briefing:{placeId}` | string → briefingId | 30 min | agent-service | One briefing per place per 30 min |
+| `agent:daily:{YYYY-MM-DD}` | string (counter) | 48 h | agent-service | Daily briefing cap |
+| `cache:weather:{lat}:{lon}` / `cache:aq:{lat}:{lon}` | string (JSON) | 15 min | agent-service | Agent tool cache |
+| `cache:fdsn:{hash}` | string (JSON) | 24 h | agent-service | Historical-quake tool cache |
+| `lock:agent-session:{sessionId}` | string | 60 s (renewed) | agent-service | One event-loop runner per agent session |
+
+## 5. MongoDB
+
+MongoDB runs on host port **27018**, with one database per service.
+
+| DB | Collection | Key fields | Indexes |
+|---|---|---|---|
+| `ep_auth` | `users` | name, email, passwordHash, createdAt | `email` unique |
+| `ep_places` | `places` | userId, name, label, location (Point), radiusKm, minMagnitude, categories[], deletedAt?, timestamps | `{userId, deletedAt}`, `location` 2dsphere |
+| `ep_events` | `events` | `_id` = `{source}:{externalId}`, source, category, title, time, sourceUpdatedAt, lastSeenAt, status, severity, magnitude, magnitudeUnit, location (Point), track (LineString?), url, details{}, revisions[≤20], replay? | `location` 2dsphere, `{category, time:-1}`, TTL 90 d on `lastSeenAt` |
+| `ep_events` | `weather_readings` | **time-series**: time, placeId (meta), temperatureC, windKmh, gustKmh, precipitationMm, weatherCode, usAqi, pm25 | time-series collection, expires after 30 d |
+| `ep_alerts` | `alerts` | userId, placeId, placeName, eventId, event snapshot, distanceKm, bearing, reason, briefingId?, read, createdAt | `{placeId, eventId}` unique, `{userId, createdAt:-1}` |
+| `ep_alerts` | `notifications` | userId, kind (alert/briefing/approval), title, body, link, read, createdAt | `{userId, read, createdAt:-1}` |
+| `ep_agent` | `briefings` | userId, placeId, placeName, alertIds[], eventIds[], status, progress[], report, sessionId, approvals[], read, createdAt, completedAt, error? | `{userId, createdAt:-1}`, `sessionId` |
+| `ep_agent` | `chats` | userId, sessionId, title, messages[{role, text, at}], approvals[], createdAt | `{userId, createdAt:-1}`, `sessionId` |
+
+**GeoJSON rule:** coordinates are always `[longitude, latitude]`, with two numbers only. USGS sends a third number (depth), which is moved to `details.depthKm`.
+
+## 6. The AI agent (F9–F11)
+
+- **Claude Managed Agents** hosts the agent loop. agent-service creates **one session per briefing and per chat**, streams the session's events, and **runs the custom tools itself** (`search_events`, `get_event`, `historical_quakes`, `get_weather`, `get_air_quality`, `get_user_places`, and in F10 `add_watched_place`, which needs approval).
+- The agent and its environment are created once by `npm run agent:setup`, and their IDs are stored in `services/agent-service/.env`.
+- Cost guards: `AGENT_ENABLED` (off by default), a per-place debounce, a daily cap, and a per-session dollar budget.
+- Managed Agents is in beta, bills session runtime on top of tokens, and keeps session history until it's deleted. The swap-in alternative is the Messages API Tool Runner, which would change only `services/agent-service/src/agent/*`.
+
+## 7. Environment variables (root `.env`)
+
+| Variable | Example (local dev) | Used by |
+|---|---|---|
+| `NODE_ENV` | `development` | all |
+| `LOG_LEVEL` | `info` | all |
+| `MONGO_URL` | `mongodb://localhost:27018` | services with a DB |
+| `REDIS_URL` | `redis://localhost:6380` | all services |
+| `KAFKA_BROKERS` | `localhost:9092` | all services, replayer |
+| `INTERNAL_TOKEN` | long random string | all services |
+| `JWT_ACCESS_SECRET` | long random string | auth-service, gateway |
+| `AUTH_URL` … `AGENT_URL` | `http://localhost:4001` … `:4006` | gateway, services calling each other |
+| `USGS_POLL_SECONDS` / `EONET_POLL_MINUTES` / `WEATHER_POLL_MINUTES` | `60` / `10` / `30` | ingest-service |
+| `AGENT_ENABLED` | `false` | agent-service |
+| `AGENT_SESSION_BUDGET_USD` / `AGENT_DAILY_BRIEFING_CAP` | `0.50` / `20` | agent-service |
+| `ANTHROPIC_API_KEY` | (optional; or use `ant auth login`) | agent-service |
+| `AGENT_ID` / `AGENT_VERSION` / `ENVIRONMENT_ID` | written by `agent:setup` into `services/agent-service/.env` | agent-service |
+| `TEMPLATE_PORT` | `4099` | template-service (F0 learning example) |
+
+[`.env.example`](../.env.example) is the source of truth and documents every variable. Variables are added to it as each feature lands. `loadConfig()` in `packages/common/src/config.ts` reads the repo-root `.env` (real environment variables win) and validates everything with zod at startup.
+
+## 8. Folder layout (target)
+
+```
+earth-pulse/
+  package.json · tsconfig.base.json · tsconfig.json · vitest.config.ts · docker-compose.yml · .env.example
+  infra/kafka/create-topics.sh
+  packages/common/src/       config · logger · redis · mongo · geo · events/ · kafka/ · http/
+  packages/common/test/      unit tests (Vitest)
+  services/_template/        F0 learning example (port 4099)
+  services/gateway/          services/auth-service/      services/ingest-service/
+  services/places-service/   services/event-service/     services/alert-service/
+  services/agent-service/    (each: src/index.ts, routes/, models/, consumers/, tests)
+  apps/web/                  React app (pages/, components/, globe/, hooks/, api/)
+  tools/replayer/            historic replay CLI
+  docs/                      these docs + learn/ lessons
+```

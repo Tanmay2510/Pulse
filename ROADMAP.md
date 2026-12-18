@@ -1,0 +1,65 @@
+# Earth Pulse: Roadmap
+
+We build **one feature at a time**. Each feature goes **Build → Test → Teach**, and it only counts as **done** when all three boxes are ticked. The full spec of each feature is in [PROMPT.md](PROMPT.md#6-features-build-in-this-order).
+
+## Progress
+
+| # | Feature | Depends on | Built | Tested | Lesson |
+|---|---|---|:-:|:-:|:-:|
+| F0 | Foundation: monorepo, Docker infra, shared code | — | ✅ | ✅ | ✅ [lesson](docs/learn/F0-foundation.md) |
+| F1 | Auth, API gateway and app shell | F0 | ☐ | ☐ | ☐ |
+| F2 | Live earthquake pipeline (USGS → Kafka → Mongo) | F1 | ☐ | ☐ | ☐ |
+| F3 | 3D Live Earth (earthquakes) | F2 | ☐ | ☐ | ☐ |
+| F4 | Replay tool (historic quakes on demand) | F2 | ☐ | ☐ | ☐ |
+| F5 | NASA natural events (fires, storms, volcanoes…) | F2, F3 | ☐ | ☐ | ☐ |
+| F6 | My Places | F1, F3 | ☐ | ☐ | ☐ |
+| F7 | Alerts and notifications | F2, F6 | ☐ | ☐ | ☐ |
+| F8 | Weather and air quality | F6, F7 | ☐ | ☐ | ☐ |
+| F9 | AI risk briefings (Claude agent) | F7 | ☐ | ☐ | ☐ |
+| F10 | Human-in-the-loop approvals | F9, F6 | ☐ | ☐ | ☐ |
+| F11 | Ask Earth Pulse (chat) | F9 | ☐ | ☐ | ☐ |
+| F12 | Stats and timeline | F2, F3 | ☐ | ☐ | ☐ |
+| F13 | Production polish (Docker images, audit, docs) | F0–F12 | ☐ | ☐ | ☐ |
+
+Mark a box by replacing `☐` with `✅`. **Current status: F0 done (2026-12-18). Next up is F1.**
+
+## How each feature gets built
+
+1. **Kick-off:** say *"Build F<n> from PROMPT.md."* Claude re-reads that feature's spec and the docs it touches, and says in a few lines what it is about to build.
+2. **Build:** only that feature. Shared code changes are kept small and explained.
+3. **Test:**
+   - **Automated:** Vitest tests for the feature's logic, then `npm test` and `npm run typecheck`, all green.
+   - **For real:** run the feature's "How to test" steps from PROMPT.md and show the evidence: command output, Kafka UI / Redis / Mongo checks, and UI screenshots at phone (375 px) and desktop widths for UI features.
+   - Anything that failed or couldn't be checked is said plainly, never hidden.
+4. **Teach:**
+   - A beginner-friendly explanation in chat.
+   - Saved as `docs/learn/F<n>-<short-name>.md`, following the template in [docs/learn/README.md](docs/learn/README.md).
+   - New words added to [docs/GLOSSARY.md](docs/GLOSSARY.md).
+5. **Wrap-up:**
+   - Tick the boxes above and update the README / docs if anything changed.
+   - Commit **only if you ask**, with **no** "Co-Authored-By: Claude" line.
+
+## Definition of Done (per feature)
+
+- [ ] Every acceptance criterion in PROMPT.md is met, or any gap is written down here under "Notes".
+- [ ] `npm run typecheck` and `npm test` pass.
+- [ ] The "How to test" steps were run and their results shown.
+- [ ] UI features: checked at 375 px, 768 px and desktop. No horizontal scroll, keyboard-usable, reduced-motion respected.
+- [ ] Lesson file written and linked from [docs/learn/README.md](docs/learn/README.md). Glossary updated.
+- [ ] ARCHITECTURE / API_CONTRACTS / README updated if anything changed.
+
+## Notes and decisions log
+
+Add a dated line whenever something changes from the plan.
+
+- 2026-12-18: Project folder created and docs written. Data feeds verified reachable without keys: USGS real-time and FDSN, NASA EONET v3, Open-Meteo forecast/air quality/geocoding. GDACS was unreachable, so it is out of scope.
+- 2026-12-18: Mongo runs on host port **27018** and Redis on **6380**, because a local `mongod` (27017) and `redis-server` (6379) are already running on this machine.
+- 2026-12-18: Environment: Node 26.14, npm 8.10, Docker CLI 29 + Compose v5. Docker Desktop is installed per-user at `%LOCALAPPDATA%\Programs\DockerDesktop` and must be open before `npm run infra:up`. No Claude credentials yet; they're only needed from F9.
+- 2026-12-18 (**F0 built**):
+  - Versions pinned: TypeScript 7.1.2, tsx 4.23.16, Vitest 5.1.2 (+ vite 8.4.4, which Vitest needs and npm 8 doesn't install automatically), zod 4.6.7, Express 5.3.0, Mongoose 9.13.6, ioredis 6.2.0, kafkajs 2.2.4, pino 10.4.0.
+  - Images pinned: mongo:7.0.50, redis:7.4.12-alpine, apache/kafka:3.9.2 (kept on 3.x because kafkajs 2.2.4 targets Kafka 3), kafbat/kafka-ui:v1.5.1.
+  - Changes from the plan:
+    - Added a learning-only `demo.events` topic (+ `.dlq`) and template service port **4099**.
+    - No `build` script until F13 (bundling for Docker). Services run TypeScript directly with tsx.
+    - No `asyncHandler` helper: Express 5 forwards errors from async routes on its own.
+  - Tested: 37 Vitest tests green and the type check clean. Infra up and healthy (12 topics, `places.changes` compacted). `/health` 200 and turns 503 when Redis is stopped. Demo verified: one message processed once, a duplicate `eventId` skipped, a failing message retried 3× and then sent to `demo.events.dlq`, consumer lag 0.

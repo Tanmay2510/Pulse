@@ -1,0 +1,34 @@
+{
+  "name": "earth-pulse",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Live 3D view of what the planet is doing, with an AI analyst. A learning project: MERN + Kafka + Redis + AI agent microservices.",
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "services/*",
+    "apps/*",
+    "tools/*"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "infra:up": "docker compose up -d --wait mongo redis kafka kafka-ui && docker compose run --rm kafka-init",
+    "infra:down": "docker compose down",
+    "infra:reset": "docker compose down -v",
+    "infra:status": "docker compose ps",
+    "topics": "docker compose run --rm kafka-init",
+    "dev": "npm run dev -w @earth-pulse/template-service",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "tsx": "4.23.16",
+    "typescript": "7.1.2",
+    "vite": "8.4.4",
+    "vitest": "5.1.2"
+  }
+}

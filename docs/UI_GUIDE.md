@@ -1,0 +1,134 @@
+# UI guide
+
+How Earth Pulse should look and behave. The two non-negotiables: **responsive** (works great on phone, tablet and desktop) and **interactive** (it responds to everything you do, and updates live).
+
+## 1. Layout and breakpoints
+
+Mobile-first Tailwind breakpoints: `sm` 640 · `md` 768 · `lg` 1024 · `xl` 1280.
+
+| Screen | Width | Navigation | Details / secondary panel |
+|---|---|---|---|
+| Phone | < 768 px | **Bottom tab bar** (5 icons + labels: Earth, Places, Briefings, Ask, Stats) | **Bottom sheet** with snap points: peek (≈ 96 px), half, full. Drag handle, swipe, and a keyboard-accessible expand button |
+| Tablet | 768–1023 px | **Icon rail** on the left (tooltips on hover/focus) | Panel slides over the globe from the right (≈ 360 px), with a close button and Esc |
+| Desktop | ≥ 1024 px | **Full sidebar** (icons + labels), collapsible | Docked side panel (360–420 px). The globe uses the remaining space |
+
+- **Top bar** (all sizes): app name/logo, connection indicator, search (icon-only on phones, opens full-width), notification bell, theme toggle, user menu.
+- **No horizontal scrolling at any width.** Long text wraps or truncates with a tooltip. Tables become card lists on phones.
+- **Touch targets** are at least 44 × 44 px. Spacing scales with the screen.
+- The phone layout respects safe areas (`env(safe-area-inset-*)`). The chat input stays above the on-screen keyboard.
+
+## 2. Theme and color tokens
+
+Dark theme first (space feels right for a globe), with a light toggle (choice remembered per browser). Tokens are CSS variables on `:root` with dark overrides, used through Tailwind.
+
+| Token | Use |
+|---|---|
+| `--bg`, `--surface`, `--surface-2` | Page, cards, raised panels (translucent glass panels over the globe) |
+| `--text`, `--text-muted` | Primary and secondary text (contrast ≥ 4.5:1) |
+| `--accent` | Primary buttons, links, focus ring |
+| `--ok`, `--warn`, `--danger` | Status (healthy / warning / error) |
+
+**Severity colors** (always paired with a text label):
+
+| info | minor | moderate | severe | extreme |
+|---|---|---|---|---|
+| slate `#94a3b8` | yellow `#facc15` | orange `#fb923c` | red `#ef4444` | magenta `#d946ef` |
+
+**Earthquake magnitude ramp** (points on the globe): yellow `#facc15` (M < 3) → orange `#fb923c` (M 4.5) → red `#ef4444` (M 6) → magenta `#d946ef` (M 7+). Point altitude and radius also grow with magnitude.
+
+**Category markers.** Each category has a **color and an icon shape**, so color is never the only signal:
+
+| Category | Color | Icon (lucide) |
+|---|---|---|
+| earthquakes | magnitude ramp | dot + ripple |
+| wildfires | `#ff6b35` | `Flame` |
+| severeStorms | `#38bdf8` | `Tornado` (and the track path) |
+| volcanoes | `#dc2626` | `Mountain` |
+| floods | `#3b82f6` | `Waves` |
+| landslides | `#a16207` | `MountainSnow` |
+| seaLakeIce / snow | `#a5f3fc` / `#e2e8f0` | `Snowflake` |
+| drought | `#d97706` | `Sun` |
+| dustHaze | `#d6b98c` | `Wind` |
+| tempExtremes | `#fb7185` | `Thermometer` |
+| weather | `#818cf8` | `CloudLightning` |
+| airQuality | `#a3e635` | `Factory` |
+| manmade / waterColor | `#94a3b8` / `#2dd4bf` | `TriangleAlert` / `Droplets` |
+| my places | `#22c55e` | `MapPin` + translucent radius circle |
+| alert arc | `#f43f5e` | animated dashed arc, event → place |
+
+## 3. The 3D globe (Live Earth)
+
+Built with `react-globe.gl` and lazy-loaded so the first page paint is fast.
+
+- **Look:**
+  - Blue Marble day texture blended with night lights by a **day/night shader**, driven by the real sun position (updated every minute).
+  - Bump map, atmosphere glow and a starfield background.
+- **Motion:** slow auto-rotate that pauses on interaction and resumes after 10 s idle.
+- **Layers:**
+  - **Points** for quakes, merged into one mesh for speed.
+  - **Rings** as ripples for new quakes (radius by magnitude, about 2 s).
+  - **HTML / object markers** for EONET categories.
+  - **Paths** for storm tracks.
+  - **Polygons** for place radius circles (generated geodesic circles).
+  - **Arcs** for alerts.
+  - **Labels** for selected items.
+- **Interactions:**
+  - Drag or touch to rotate, scroll or pinch to zoom.
+  - Hover shows a tooltip (title, magnitude/severity, time ago).
+  - Click flies the camera there (about 1 s) and opens the details panel.
+  - Clicking empty globe in "pick" mode (My Places) drops a pin.
+- **Sync with the event list:** hover a list row to highlight the object on the globe (bigger and outlined). Hover an object to highlight the row and scroll it into view.
+- **Low-power mode** (width < 768 or `navigator.hardwareConcurrency <= 4`): smaller textures, no bump map or atmosphere, fewer point segments, ripples capped at 10 at once.
+- **Reduced motion** (`prefers-reduced-motion: reduce`): no auto-rotate, no ripples, no arc dash animation, and the camera jumps instead of flying.
+- **Not color-only:** the event list beside the globe is the accessible, non-3D way to browse the same data.
+
+## 4. Pages and their interactions
+
+| Page | Key interactions |
+|---|---|
+| **Live Earth** `/` | Category filter chips (multi-select, remembered), time window (1h / 24h / 7d segmented control), magnitude slider, search with fly-to, live ticker of the latest 5 events (click → fly), event list ↔ globe hover sync, details panel / bottom sheet, timeline scrubber with play/pause (F12), "Watch this area" (F6) |
+| **My Places** `/places` | Autocomplete search (debounced 250 ms, arrow keys / Enter / Esc), "Pick on globe" mode, radius slider redrawing the circle live, min-magnitude slider, hazard toggle chips, inline edit, delete with **Undo** toast, status badge (All quiet / N alerts 24 h), weather/AQ sparklines (F8), place alerts list |
+| **Briefings** `/briefings` | Filter by place / severity / unread, cards with live progress steps ("Checking quake history…"), expand to the full markdown report, source links, **Approve / Deny cards** (F10), mark as read |
+| **Ask** `/ask` | Conversation list, chat thread with progressive messages, progress indicator, suggested-question chips, `geo://` `event://` `place://` links that fly the globe |
+| **Stats** `/stats` | Stat cards, category bar chart (click a bar → Live Earth filtered), quakes-per-hour chart with tooltips, top-quakes table (click → fly), source health cards (auto-refresh 30 s) |
+| **Login / Register** | Inline validation, show/hide password, friendly errors (wrong password, email taken, too many attempts) |
+
+**Everywhere:**
+- Notification bell (live count, popover list, mark all read).
+- Toasts (sonner) for alerts and actions.
+- Connection indicator: ● **Live** (green) / ● **Reconnecting** (amber, pulsing) / ● **Offline** (gray), always with a text label.
+
+## 5. States every data view must have
+
+| State | Pattern |
+|---|---|
+| Loading | Skeletons shaped like the real content (no full-page spinners). The globe shows a soft glowing placeholder sphere |
+| Empty | Friendly message plus the next action ("No places yet. Add your first place" button) |
+| Error | What went wrong, in plain words, plus a **Retry** button. The rest of the page keeps working |
+| Offline / reconnecting | Indicator in the top bar. Data stays visible and refreshes when back |
+| Optimistic | Changes show instantly and roll back with an error toast if the server says no |
+| Destructive | Undo toast for about 6 s instead of an "are you sure?" dialog |
+
+## 6. Motion
+
+- `motion` (motion/react) for panel slides, sheet drags, list item enter/exit and tab transitions. Keep them short (150–250 ms) and ease-out.
+- Live arrivals: a brief highlight flash on new list rows, plus the ripple on the globe.
+- Everything respects `prefers-reduced-motion`: fades instead of movement, or no animation at all.
+
+## 7. Accessibility checklist (checked per feature)
+
+- [ ] Everything reachable and usable with the keyboard alone. Visible focus ring (`--accent`). Logical tab order.
+- [ ] Icon-only buttons have `aria-label`. Live regions (`aria-live="polite"`) announce new alerts.
+- [ ] Dialogs, sheets, popovers and tooltips use Radix primitives (focus trapping, Esc to close).
+- [ ] Text contrast ≥ 4.5:1. Meaning never carried by color alone.
+- [ ] Charts have text alternatives (summary text or data table toggle).
+- [ ] Works at 200% browser zoom without horizontal scrolling.
+
+## 8. Responsive test checklist (run for every UI feature)
+
+1. In the browser preview, check widths **375**, **768** and **1280**.
+2. No horizontal scrollbar. Nothing is cut off or overlapping.
+3. Navigation switches correctly: bottom tabs, then rail, then sidebar.
+4. Panels switch correctly: bottom sheet, then overlay panel, then docked panel.
+5. Touch: rotate and pinch the globe, drag the sheet, use the sliders.
+6. Keyboard-only pass, plus a reduced-motion pass.
