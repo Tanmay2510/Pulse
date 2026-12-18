@@ -96,3 +96,75 @@ body {
     animation: none;
   }
 }
+
+/* --- Live Earth (F3) ------------------------------------------------------------------ */
+
+/* Tooltip shown when hovering a quake on the globe. */
+.ep-tip {
+  max-width: 240px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgb(8 13 26 / 0.92);
+  color: #e6ebf5;
+  font: 12px/1.45 var(--font-sans);
+}
+.ep-tip span {
+  opacity: 0.75;
+}
+
+/* Marker on the highlighted quake. The outer box is positioned by the globe library,
+   so the pulsing animation lives on the inner ring (animating transform on the outer box would move it). */
+.ep-marker {
+  width: 26px;
+  height: 26px;
+  pointer-events: none;
+  transition: opacity 0.2s;
+}
+.ep-marker::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  border: 2px solid #fff;
+  box-shadow:
+    0 0 0 2px rgb(96 165 250 / 0.7),
+    0 0 18px rgb(255 255 255 / 0.55);
+  animation: ep-pulse 1.6s ease-out infinite;
+}
+@keyframes ep-pulse {
+  from {
+    transform: scale(0.65);
+    opacity: 1;
+  }
+  to {
+    transform: scale(1.5);
+    opacity: 0.25;
+  }
+}
+
+/* A short glow on list rows for quakes that just arrived live. */
+.ep-flash {
+  animation: ep-flash 2.5s ease-out 1;
+}
+@keyframes ep-flash {
+  from {
+    background-color: rgb(96 165 250 / 0.28);
+  }
+  to {
+    background-color: transparent;
+  }
+}
+
+.ep-no-scrollbar {
+  scrollbar-width: none;
+}
+.ep-no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ep-marker::after,
+  .ep-flash {
+    animation: none;
+  }
+}

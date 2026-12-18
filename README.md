@@ -16,8 +16,7 @@ Earth Pulse streams real earthquakes, wildfires, storms, volcanoes, floods, weat
 - **F0 (Foundation):** the infrastructure, the shared code and a learning example service.
 - **F1 (Auth, gateway and app shell):** accounts and login, the single front door, live connection, and the responsive website frame.
 - **F2 (Live earthquake pipeline):** real earthquakes from USGS flow through Kafka into MongoDB and Redis, and are served at `/api/events`.
-
-The 3D globe arrives in F3.
+- **F3 (3D Live Earth):** a real-time 3D globe with day and night, a week of quakes, search, filters, and a phone-friendly bottom sheet.
 
 ## What it's built with
 
@@ -76,7 +75,7 @@ Run these in PowerShell from the project folder, with Docker Desktop open.
    Invoke-RestMethod http://localhost:5180/api/health
    ```
 
-6. About a minute later, the last day's real earthquakes are in. Open http://localhost:5180/api/events in the browser, or in PowerShell:
+6. About a minute later, the last week's real earthquakes are on the globe at http://localhost:5180. For the raw data, open http://localhost:5180/api/events in the browser, or in PowerShell:
 
    ```powershell
    (Invoke-RestMethod "http://localhost:5180/api/events?window=24h").events | Select-Object -First 5 title, magnitude, time

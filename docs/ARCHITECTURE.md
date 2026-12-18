@@ -45,7 +45,7 @@
 The route table, the public paths and the limits live in [`policy.ts`](../services/gateway/src/policy.ts); each feature adds its lines there. Socket.IO is attached to the same server ([`live.ts`](../services/gateway/src/live.ts)).
 
 **The earthquake pipeline (F2):**
-1. ingest-service (the leader copy only) polls USGS `all_hour` every 60 s, after one `all_day` backfill when it becomes leader.
+1. ingest-service (the leader copy only) polls USGS `all_hour` every 60 s, after one `all_week` backfill when it becomes leader.
 2. It normalizes each quake to a GeoEvent, skipping non-earthquakes (quarry blasts, explosions…).
 3. It publishes only new or revised versions (Redis dedup key per version) to `geo.events.raw`, keyed by event id.
 4. event-service (group `event-store`) upserts into MongoDB, keeping a revision history and ignoring stale versions.
@@ -109,7 +109,7 @@ Redis runs on host port **6380**. TTL means the key deletes itself after that ti
 | `refresh:{sha256(token)}` | string → userId | 30 d | auth-service | Refresh tokens: only a SHA-256 hash is stored; read-and-deleted (`GETDEL`) on use, so each works once (rotation) |
 | `deny:jti:{jti}` | string | ≤ 15 min | auth-service (gateway reads) | Logged-out access tokens |
 | `lock:ingest:leader` | string | 90 s (renewed) | ingest-service | Only one poller instance at a time |
-| `dedup:{source}:{externalId}:{version}` | string | 48 h | ingest-service | Publish only new or changed events |
+| `dedup:{source}:{externalId}:{version}` | string | 8 d | ingest-service | Publish only new or changed events (longer than the weekly backfill) |
 | `source:{usgs\|eonet\|open-meteo}` | hash | — | ingest-service | Source health: lastPollAt, lastOkAt, lastError, lastCount, emittedTotal |
 | `ingest:places` | hash placeId → {lat,lon} | — | ingest-service | Places to fetch weather for (built from `places.changes`) |
 | `geo:events:active` | GEO set | — | event-service | Open events from the last 7 days, for fast nearby lookups (points beyond ±85.05° latitude can't be stored and are skipped) |
@@ -188,9 +188,11 @@ earth-pulse/
   services/gateway/          src/{index,app,policy,middleware,live}.ts + test/
   services/ingest-service/   src/{index,usgs,poller,leader,health}.ts + test/ (fixtures/usgs-feed.json)
   services/event-service/    src/{index,model,logic,store,views}.ts + test/
-  apps/web/                  src/{main.tsx, auth/, live/, theme/, layout/, pages/, components/, lib/} + test/
+  apps/web/                  src/{main.tsx, auth/, live/, theme/, layout/, pages/, components/, lib/, earth/} + test/
+                             earth/ = the Live Earth globe: EarthGlobe, dayNightMaterial, sun, style, data, useQuakes, lists, sheet
+                             public/textures/ (copied by `npm run textures -w @earth-pulse/web`)
   docs/                      these docs + learn/ lessons
   --- still to come ---
   services/places-service/ (F6) · services/alert-service/ (F7) · services/agent-service/ (F9)
-  apps/web/src/globe/ (F3) · tools/replayer/ (F4)
+  tools/replayer/ (F4)
 ```

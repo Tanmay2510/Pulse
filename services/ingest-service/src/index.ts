@@ -72,7 +72,7 @@ async function main() {
   });
 
   // --- The polling loop: only runs while we're the leader --------------------------------
-  let backfilled = false; // first poll as leader fetches the whole last day
+  let backfilled = false; // first poll as leader fetches the whole last week (the globe can show 7 days)
   let failures = 0;
   let timer: NodeJS.Timeout | undefined;
   let stopped = false;
@@ -98,7 +98,7 @@ async function main() {
 
   async function pollLoop() {
     if (!leadership.isLeader()) return; // onChange restarts us when we become leader
-    const feed: UsgsFeed = backfilled ? "all_hour" : "all_day";
+    const feed: UsgsFeed = backfilled ? "all_hour" : "all_week";
     try {
       await poller.pollOnce(feed);
       backfilled = true;

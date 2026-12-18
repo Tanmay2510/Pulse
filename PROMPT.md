@@ -249,10 +249,10 @@ Each feature lists: **Goal · Depends on · Scope · Acceptance criteria · How 
 
 **Scope**
 - `ingest-service` (:4002):
-  - **USGS poller** fetches `all_hour.geojson` every **60 s**, and `all_day.geojson` once on start (backfill).
+  - **USGS poller** fetches `all_hour.geojson` every **60 s**, and `all_week.geojson` once when it becomes leader (backfill, so the globe's 7-day view has data).
   - **Leader lock** `lock:ingest:leader` (`SET NX PX 90000`, renewed every 30 s) so that only one instance polls.
   - Normalizes each feature to a **GeoEvent**: `id = "usgs:{id}"`, `location = [lon, lat]` only, **depth moved to `details.depthKm`**, severity from magnitude, `sourceUpdatedAt` from `properties.updated`. Non-earthquake types (quarry blasts, explosions) are skipped.
-  - **Dedup** with `dedup:usgs:{id}:{updated}` (48 h), so only new or revised quakes are published, to `geo.events.raw` with key `usgs:{id}`.
+  - **Dedup** with `dedup:usgs:{id}:{updated}` (8 days, longer than the weekly backfill), so only new or revised quakes are published, to `geo.events.raw` with key `usgs:{id}`.
   - **Source health** hash `source:usgs` (lastPollAt, lastOkAt, lastError, lastCount, emittedTotal) and `GET /sources`.
 - `event-service` (:4004, DB `ep_events`):
   - Consumer group `event-store` upserts into `events` (`_id` = GeoEvent id). If the magnitude or title changes, it pushes to `revisions` (keep the last 20). It sets `lastSeenAt`.
@@ -292,7 +292,7 @@ Each feature lists: **Goal · Depends on · Scope · Acceptance criteria · How 
   - **Day/night shader**, driven by the real sun position (subsolar point computed in code, updated every minute).
   - Slow auto-rotate that pauses while the user interacts.
 - Quake layer:
-  - Points colored and raised by magnitude (see UI_GUIDE ramp). Points are merged for performance.
+  - Points colored and raised by magnitude (see UI_GUIDE ramp). Points are merged into one mesh only above 4,000 points, because merged points can't be hovered or clicked (1,931 unmerged points ran at 53 fps).
   - **Ripple ring** on every *new* live quake, sized by magnitude.
 - **Event list** next to the globe, sorted newest first. Hovering a row highlights the point on the globe. Clicking a row (or the point) **flies the camera** there and opens the details view.
 - **Details view:**

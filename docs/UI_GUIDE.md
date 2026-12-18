@@ -81,6 +81,11 @@ Built with `react-globe.gl` and lazy-loaded so the first page paint is fast.
 - **Low-power mode** (width < 768 or `navigator.hardwareConcurrency <= 4`): smaller textures, no bump map or atmosphere, fewer point segments, ripples capped at 10 at once.
 - **Reduced motion** (`prefers-reduced-motion: reduce`): no auto-rotate, no ripples, no arc dash animation, and the camera jumps instead of flying.
 - **Not color-only:** the event list beside the globe is the accessible, non-3D way to browse the same data.
+- **As built in F3:**
+  - The camera distance is worked out from the screen shape (`overviewAltitude`), so the whole globe fits on tall phones.
+  - On phones the globe shifts up while the bottom sheet covers part of it.
+  - The selected quake is in the URL (`/?event=<id>`), so links can open it directly.
+  - Points are merged only above 4,000, to keep hover and click.
 
 ## 4. Pages and their interactions
 

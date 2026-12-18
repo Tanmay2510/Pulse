@@ -22,7 +22,8 @@ export interface PollResult {
   skipped: number;
 }
 
-export const DEDUP_TTL_SECONDS = 48 * 60 * 60;
+/** Longer than the weekly backfill, so a restart within the week doesn't re-send old quakes. */
+export const DEDUP_TTL_SECONDS = 8 * 24 * 60 * 60;
 
 /**
  * One USGS poll: fetch the feed, normalize every quake, and publish only the ones we haven't

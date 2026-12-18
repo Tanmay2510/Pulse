@@ -46,7 +46,7 @@ export function AppShell() {
         <main
           id="main"
           tabIndex={-1}
-          className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden pb-[calc(4.5rem+env(safe-area-inset-bottom))] outline-none md:pb-0"
+          className="relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden pb-[calc(4.5rem+env(safe-area-inset-bottom))] outline-none md:pb-0"
         >
           <Outlet />
         </main>

@@ -84,7 +84,11 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 
 **Consumer lag** [F0]: how many messages are waiting on a topic that a consumer group hasn't handled yet. 0 means it's all caught up.
 
+**Combobox** [F3]: a text box with a list of suggestions you can pick from with the mouse or the arrow keys and Enter, e.g. the quake search.
+
 **Container** [F0]: a sealed box that holds a program plus everything it needs to run, so it works the same on any computer. Like a lunchbox packed with the whole meal.
+
+**Camera (3D)** [F3]: the imaginary eye looking at a 3D scene. Moving it is how you "fly" around the globe; its *altitude* is how far above the surface it is.
 
 **CRUD** [F6]: **C**reate, **R**ead, **U**pdate, **D**elete, the four basic things you do with saved data.
 
@@ -94,6 +98,10 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 
 **Dead-letter queue (DLQ)** [F0]: where messages go when they keep failing, so they don't block everything else. Like a "returned mail" box you can inspect later.
 *In Earth Pulse:* each topic has a `.dlq` twin, e.g. `geo.events.raw.dlq`.
+
+**Day/night terminator**: see *Terminator*.
+
+**Device pixel ratio** [F3]: how many real screen dots make up one CSS pixel. It's 2 or 3 on most phones, which is why phone screens look sharp.
 
 **Debounce** [F6, F9]: wait until things calm down before acting once. Like a lift that waits a moment for more people instead of leaving with each one.
 *In Earth Pulse:* search waits 250 ms after you stop typing, and the agent writes one briefing per place per 30 min even if 20 quakes hit.
@@ -131,6 +139,9 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 
 **Fixture (test fixture)** [F2]: a saved sample of real-looking data that tests run against, so they don't depend on the internet.
 *In Earth Pulse:* `services/ingest-service/test/fixtures/usgs-feed.json`, a tiny USGS feed with tricky cases.
+
+**FPS (frames per second)** [F3]: how many pictures a moving scene draws each second. 60 is buttery smooth; below ~30 feels jerky.
+*In Earth Pulse:* the globe ran at 53 FPS with 1,931 quakes.
 
 **FDSN** [F4]: the USGS service for searching historical earthquakes by place and time.
 
@@ -184,6 +195,9 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 
 ## L
 
+**Lazy loading / code splitting** [F3]: downloading a big piece of the website only when it's needed.
+*In Earth Pulse:* the 3D globe code (three.js) is fetched only when you open Live Earth, so the rest of the site loads fast.
+
 **Latitude / longitude** [F2]: a position on Earth. Latitude is north–south (−90 to 90) and longitude is east–west (−180 to 180).
 
 **Leader lock / leader election** [F2]: a short-lived Redis key that says "I'm the one doing this job", so two copies of a service don't both do it. The holder renews it every 30 s; if it crashes, the key expires (90 s) and another copy takes over.
@@ -200,6 +214,8 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 **Managed Agents (Claude)** [F9]: an Anthropic service that runs the AI agent's loop for us. We define the agent once and start a session for each job.
 
 **MERN**: **M**ongoDB + **E**xpress + **R**eact + **N**ode.js, a popular JavaScript stack.
+
+**Mesh** [F3]: a 3D shape made of tiny triangles. Each quake spike is a mesh, and the Earth is a big sphere mesh.
 
 **Middleware** [F0]: a step every request passes through on its way to the route, like a security guard or a receptionist checking a form. It can let the request continue, change it, or stop it with an error.
 *In Earth Pulse:* `requireInternal` (checks the internal token) and `requireUser` (reads the user id).
@@ -284,11 +300,18 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 
 **Schema** [F0]: a description of what shape data must have (fields, types, limits). We check data against schemas with **zod**.
 
+**Server state / query cache (TanStack Query)** [F3]: the browser's saved copy of data fetched from the API. We load a week of quakes once, then update that copy in place when the live connection says something changed, with no re-download.
+
 **Server** [F1]: a program (or computer) that waits for requests and answers them.
+
+**Shader** [F3]: a tiny program that runs on the graphics card for every pixel, deciding its colour.
+*In Earth Pulse:* our shader mixes the daytime photo and the night-lights photo depending on where the Sun is.
 
 **Session (agent)** [F9]: one conversation or job with the AI agent, with its own history.
 
 **Severity** [F2]: our 5-level scale: info, minor, moderate, severe, extreme.
+
+**Subsolar point** [F3]: the spot on Earth where the Sun is directly overhead right now. It moves 15° west every hour, and between 23.4° N and 23.4° S over the year.
 
 **Skip link** [F1]: a hidden "Skip to content" link that appears when a keyboard user presses Tab first, letting them jump past the navigation.
 
@@ -318,6 +341,8 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 **Tool / tool call (AI)** [F9]: a function the AI is allowed to ask us to run (e.g. `get_weather`). We run it and send back the result.
 
 **Topic (Kafka)** [F0]: a named stream of messages, like one labelled conveyor belt, e.g. `geo.events.raw`.
+
+**three.js / WebGL** [F3]: WebGL lets a web page draw 3D graphics using the graphics card. three.js is the library that makes WebGL easier, and react-globe.gl builds the globe on top of it.
 
 **tsx** [F0]: a tool that runs TypeScript files directly, and with `tsx watch` restarts them whenever you save a change.
 

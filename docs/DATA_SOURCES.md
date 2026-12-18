@@ -23,7 +23,7 @@ Earth Pulse uses only **free, public data feeds with no API keys**. Every endpoi
 ## USGS real-time earthquake feed (F2)
 
 - **URL:** `https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_hour.geojson`
-  - On startup, backfill once with `.../summary/all_day.geojson`.
+  - When a copy becomes leader, backfill once with `.../summary/all_week.geojson` (~1,950 quakes, 1.4 MB, checked 2026-12-19).
 - **Format:** GeoJSON `FeatureCollection`. Useful fields:
   - `metadata.count` and `metadata.generated`
   - per feature: `id` (e.g. `aka2026yyxvvc`), `properties.mag`, `magType`, `place`, `time` (epoch ms), `updated` (epoch ms), `url`, `tsunami`, `felt`, `alert` (PAGER level), `sig`, `status` (`automatic`/`reviewed`)
@@ -87,7 +87,7 @@ Earth Pulse uses only **free, public data feeds with no API keys**. Every endpoi
 ## Globe textures (F3)
 
 - Earth day (Blue Marble), night lights, topology/bump and night-sky images are the example textures shipped with the **`three-globe`** npm package (MIT; the NASA imagery is public domain).
-- In F3 they're copied from `node_modules` into `apps/web/public/textures/`, along with smaller versions for low-power devices.
+- In F3 they're copied from `node_modules` into `apps/web/public/textures/` by `npm run textures -w @earth-pulse/web` ([script](../apps/web/scripts/copy-textures.mjs)). Files: `earth-blue-marble.jpg` (4096 px, desktops), `earth-day.jpg` (1600 px, phones / low-power), `earth-night.jpg`, `earth-topology.png` (relief), `night-sky.png` (stars). On low-power devices the night image is shrunk to 2048 px in the browser.
 - If the installed package doesn't include them, stop and ask the user before downloading any image from elsewhere.
 
 ## Polling and failure behaviour

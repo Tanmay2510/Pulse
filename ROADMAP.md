@@ -9,7 +9,7 @@ We build **one feature at a time**. Each feature goes **Build → Test → Teach
 | F0 | Foundation: monorepo, Docker infra, shared code | — | ✅ | ✅ | ✅ [lesson](docs/learn/F0-foundation.md) |
 | F1 | Auth, API gateway and app shell | F0 | ✅ | ✅ | ✅ [lesson](docs/learn/F1-auth-gateway-shell.md) |
 | F2 | Live earthquake pipeline (USGS → Kafka → Mongo) | F1 | ✅ | ✅ | ✅ [lesson](docs/learn/F2-earthquake-pipeline.md) |
-| F3 | 3D Live Earth (earthquakes) | F2 | ☐ | ☐ | ☐ |
+| F3 | 3D Live Earth (earthquakes) | F2 | ✅ | ✅ | ✅ [lesson](docs/learn/F3-live-earth.md) |
 | F4 | Replay tool (historic quakes on demand) | F2 | ☐ | ☐ | ☐ |
 | F5 | NASA natural events (fires, storms, volcanoes…) | F2, F3 | ☐ | ☐ | ☐ |
 | F6 | My Places | F1, F3 | ☐ | ☐ | ☐ |
@@ -21,7 +21,7 @@ We build **one feature at a time**. Each feature goes **Build → Test → Teach
 | F12 | Stats and timeline | F2, F3 | ☐ | ☐ | ☐ |
 | F13 | Production polish (Docker images, audit, docs) | F0–F12 | ☐ | ☐ | ☐ |
 
-Mark a box by replacing `☐` with `✅`. **Current status: F0, F1 and F2 done (2026-12-18). Next up is F3.**
+Mark a box by replacing `☐` with `✅`. **Current status: F0–F3 done (2026-12-19). Next up is F4.**
 
 ## How each feature gets built
 
@@ -102,3 +102,24 @@ Add a dated line whenever something changes from the plan.
     - A second ingest copy stood by.
     - Takeover: after an abrupt restart the new copy waited for the 90 s lock to expire, then led and backfilled 2 new quakes.
   - Known noise: kafkajs prints a harmless `TimeoutNegativeWarning` on Node 26.
+- 2026-12-19 (**F3 built**):
+  - New: react-globe.gl 2.38.0 + three 0.187.0. Earth textures copied from the `three-globe` package by `npm run textures -w @earth-pulse/web` into `apps/web/public/textures/`.
+  - Changes from the plan:
+    - The ingest backfill now uses USGS `all_week` (~1,950 quakes, fetched once when a copy becomes leader), so the 7-day view has real data. Dedup notes are kept 8 days.
+    - Quake points are merged into one mesh only above 4,000 points, because merged points can't be hovered or clicked.
+    - The bump relief is done in our own day/night shader, because a custom material replaces the library's bump map.
+    - The selected quake lives in the URL (`/?event=usgs:…`).
+  - Bugs found and fixed in the browser:
+    - Ticker chips wrapped "M 1.1" onto two lines.
+    - The details panel cut off long values.
+    - On phones the globe was wider than the screen (camera distance is now worked out from the screen shape).
+    - The globe's marker drew on top of the bottom sheet.
+    - Picking a quake on a phone hid the globe under a full-height sheet (it now opens at half height, and the globe shifts up).
+  - Tested:
+    - 129 Vitest tests green, type check clean.
+    - Desktop: textures, day/night matching the computed subsolar point (19:12 UTC → Americas lit, Asia at night), tooltip, list ↔ globe hover, click → fly + details + URL, Esc, 7d filter (1,931 quakes), keyboard search ("japan" → M7.1 Hokkaido).
+    - Tablet: rail + slide-over panel open/close.
+    - Phone: full globe, bottom sheet drag and tap (peek → half → full), select → half sheet with the quake visible, no horizontal scroll.
+    - Live: test quakes appeared at once (count +1, NEW tag, ticker) and were deleted afterwards.
+    - Performance: 53 fps rotating with 1,931 quakes.
+  - Not confirmed: the 2.5 s ripple animation wasn't caught on a screenshot (tool screenshots are too slow), though the arrival logic and ring colours were verified; `prefers-reduced-motion` can't be emulated in the browser pane; touch pinch-zoom was not tested (mouse drag was).

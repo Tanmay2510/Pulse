@@ -1,62 +1,352 @@
-import { Link } from "react-router";
-import { ArrowRight, FileText, MapPin, Sparkles } from "lucide-react";
-import { useAuth } from "../auth/AuthProvider";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useSearchParams } from "react-router";
+import { List, RefreshCw, X } from "lucide-react";
+import { useMediaQuery } from "../lib/hooks";
+import { storage } from "../lib/storage";
+import { IconButton } from "../components/IconButton";
+import { BottomSheet, type Snap } from "../earth/BottomSheet";
+import { FilterControls, QuakeSearch } from "../earth/Controls";
+import { EventDetails } from "../earth/EventDetails";
+import { EventList } from "../earth/EventList";
+import { Ticker } from "../earth/Ticker";
+import { biggest, filterEvents, type Filters } from "../earth/data";
+import { useEvent, useQuakes } from "../earth/useQuakes";
+import { latOf, lonOf, type ApiEvent } from "../earth/types";
+import type { EarthGlobeHandle, Ripple } from "../earth/EarthGlobe";
 
-const CARDS = [
-  {
-    to: "/places",
-    icon: MapPin,
-    title: "Watch your places",
-    text: "Save home, family or a trip, with a circle around each.",
-  },
-  {
-    to: "/briefings",
-    icon: FileText,
-    title: "Get AI briefings",
-    text: "An AI analyst explains what an event means for your place.",
-  },
-  {
-    to: "/ask",
-    icon: Sparkles,
-    title: "Ask anything",
-    text: "\u201cWhy so many quakes near Japan today?\u201d",
-  },
-];
+// The 3D code is big, so it's only downloaded when this page opens.
+const EarthGlobe = lazy(() => import("../earth/EarthGlobe"));
 
-/** Placeholder for the Live Earth page. The real-time 3D globe replaces the sphere in F3. */
+const FILTERS_KEY = "ep-earth-filters";
+const DEFAULT_FILTERS: Filters = { window: "24h", minMagnitude: 0 };
+
+function loadFilters(): Filters {
+  try {
+    const saved = JSON.parse(storage.get(FILTERS_KEY) ?? "null") as Partial<Filters> | null;
+    return {
+      window: saved?.window === "1h" || saved?.window === "7d" ? saved.window : "24h",
+      minMagnitude: typeof saved?.minMagnitude === "number" ? Math.min(Math.max(saved.minMagnitude, 0), 7) : 0,
+    };
+  } catch {
+    return DEFAULT_FILTERS;
+  }
+}
+
+const WINDOW_LABEL = { "1h": "last hour", "24h": "last 24 hours", "7d": "last 7 days" } as const;
+
 export function LiveEarthPage() {
-  const { state } = useAuth();
-  const name = state.status === "authenticated" ? state.user.name.split(" ")[0] : null;
+  const isDesktop = useMediaQuery("(min-width: 1024px)");
+  const isPhone = !useMediaQuery("(min-width: 768px)");
+  const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
+  // Phones and small computers get lighter graphics (decided once, so textures don't reload on rotate).
+  const [lowPower] = useState(
+    () => window.matchMedia("(max-width: 767px)").matches || (navigator.hardwareConcurrency ?? 8) <= 4,
+  );
+
+  const [filters, setFiltersState] = useState<Filters>(loadFilters);
+  const setFilters = (next: Filters) => {
+    setFiltersState(next);
+    storage.set(FILTERS_KEY, JSON.stringify(next));
+  };
+
+  const [searchParams, setSearchParams] = useSearchParams();
+  const selectedId = searchParams.get("event");
+  const [hover, setHover] = useState<{ id: string | null; fromGlobe: boolean }>({ id: null, fromGlobe: false });
+  const [ripples, setRipples] = useState<Ripple[]>([]);
+  const [newIds, setNewIds] = useState<Set<string>>(() => new Set());
+  const [panelOpen, setPanelOpen] = useState(false); // tablet slide-over
+  const [snap, setSnap] = useState<Snap>("peek"); // phone bottom sheet
+  const [now, setNow] = useState(() => Date.now());
+  const globeRef = useRef<EarthGlobeHandle>(null);
+  const [globeReady, setGlobeReady] = useState(false);
+
+  // Re-check the time window every minute, so "last hour" quietly drops older quakes.
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
+
+  // --- Live arrivals: a ripple on the globe and a "NEW" tag in the list --------------------
+  const onArrival = useCallback(
+    (event: ApiEvent) => {
+      if (event.category !== "earthquakes") return;
+      setNow(Date.now());
+      const key = `${event.id}:${Date.now()}`;
+      if (!reducedMotion) {
+        setRipples((current) => [...current, { key, lat: latOf(event), lng: lonOf(event), magnitude: event.magnitude }]);
+        setTimeout(() => setRipples((current) => current.filter((r) => r.key !== key)), 2500);
+      }
+      setNewIds((current) => new Set(current).add(event.id));
+      setTimeout(
+        () =>
+          setNewIds((current) => {
+            const next = new Set(current);
+            next.delete(event.id);
+            return next;
+          }),
+        60_000,
+      );
+    },
+    [reducedMotion],
+  );
+
+  const query = useQuakes(onArrival);
+  const quakes = useMemo(() => (query.data?.events ?? []).filter((e) => e.category === "earthquakes"), [query.data]);
+  const visible = useMemo(() => filterEvents(quakes, filters, now), [quakes, filters, now]);
+
+  // --- Selection lives in the URL (?event=usgs:…), so a link can open a quake directly -----
+  const known = quakes.find((e) => e.id === selectedId);
+  const fetched = useEvent(selectedId, known);
+  const selected: ApiEvent | null = known ?? fetched.data ?? null;
+  const hovered = hover.id ? visible.find((e) => e.id === hover.id) ?? null : null;
+
+  const select = useCallback(
+    (id: string) => {
+      setSearchParams(
+        (params) => {
+          params.set("event", id);
+          return params;
+        },
+        { replace: true },
+      );
+      setPanelOpen(true);
+      // On phones, show the details at half height so the globe stays visible as it flies there.
+      setSnap("half");
+    },
+    [setSearchParams],
+  );
+  const clearSelection = useCallback(() => {
+    setSearchParams(
+      (params) => {
+        params.delete("event");
+        return params;
+      },
+      { replace: true },
+    );
+  }, [setSearchParams]);
+
+  // Opening a link to a quake (?event=…) on a phone shows its details at half height.
+  useEffect(() => {
+    if (selectedId) setSnap((current) => (current === "peek" ? "half" : current));
+  }, [selectedId]);
+
+  // Fly to the selected quake whenever the selection changes.
+  useEffect(() => {
+    if (selected && globeReady) globeRef.current?.flyTo(latOf(selected), lonOf(selected));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selected?.id, globeReady]);
+
+  // On first load, turn the globe towards the biggest quake of the last day.
+  const aimed = useRef(false);
+  useEffect(() => {
+    if (aimed.current || !globeReady || selectedId || quakes.length === 0) return;
+    aimed.current = true;
+    const target = biggest(filterEvents(quakes, { window: "24h", minMagnitude: 0 }));
+    if (target) globeRef.current?.showOverview(Math.max(-35, Math.min(35, latOf(target))), lonOf(target));
+  }, [globeReady, quakes, selectedId]);
+
+  // Esc closes the details (or the tablet panel).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (selectedId) clearSelection();
+      else setPanelOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [selectedId, clearSelection]);
+
+  const onListHover = useCallback((id: string | null) => setHover({ id, fromGlobe: false }), []);
+  const onGlobeHover = useCallback((id: string | null) => setHover({ id, fromGlobe: true }), []);
+
+  // --- Panel contents (shared by desktop, tablet and phone layouts) ------------------------
+  const header = (
+    <div className="space-y-3 border-b border-border p-4">
+      <div className="flex items-baseline justify-between gap-2">
+        <h1 className="text-base font-semibold">Earthquakes</h1>
+        <p className="text-sm text-muted" aria-live="polite">
+          {visible.length.toLocaleString()} in the {WINDOW_LABEL[filters.window]}
+        </p>
+      </div>
+      <QuakeSearch events={visible} onPick={select} />
+      <FilterControls filters={filters} onChange={setFilters} />
+    </div>
+  );
+
+  let body: ReactNode;
+  if (selected) {
+    body = <EventDetails event={selected} onBack={clearSelection} />;
+  } else if (query.isPending) {
+    body = <ListSkeleton />;
+  } else if (query.isError) {
+    body = (
+      <div role="alert" className="p-6 text-center">
+        <p className="font-medium">Couldn't load earthquakes.</p>
+        <p className="mt-1 text-sm text-muted">{query.error.message}</p>
+        <button
+          type="button"
+          onClick={() => query.refetch()}
+          className="mt-4 inline-flex h-10 items-center gap-2 rounded-lg border border-border px-4 text-sm font-medium hover:bg-surface-2"
+        >
+          <RefreshCw size={16} aria-hidden /> Try again
+        </button>
+      </div>
+    );
+  } else if (visible.length === 0) {
+    body = (
+      <div className="p-6 text-center">
+        <p className="font-medium">No quakes match these filters.</p>
+        <p className="mt-1 text-sm text-muted">Try a longer time window or a smaller minimum size.</p>
+        <button
+          type="button"
+          onClick={() => setFilters(DEFAULT_FILTERS)}
+          className="mt-4 inline-flex h-10 items-center rounded-lg border border-border px-4 text-sm font-medium hover:bg-surface-2"
+        >
+          Reset filters
+        </button>
+      </div>
+    );
+  } else {
+    body = (
+      <EventList
+        events={visible}
+        resetKey={`${filters.window}:${filters.minMagnitude}`}
+        highlightId={hover.id}
+        followHighlight={hover.fromGlobe}
+        newIds={newIds}
+        onHover={onListHover}
+        onSelect={select}
+      />
+    );
+  }
+
+  const globe = (
+    <div
+      role="img"
+      aria-label={`3D globe showing ${visible.length} earthquakes from the ${WINDOW_LABEL[filters.window]}. Use the list to browse them.`}
+      className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,#0b1630_0%,#03060d_70%)]"
+    >
+      <Suspense fallback={<GlobePlaceholder />}>
+        <EarthGlobe
+          ref={globeRef}
+          events={visible}
+          ripples={ripples}
+          highlight={hovered ?? selected}
+          lowPower={lowPower}
+          reducedMotion={reducedMotion}
+          holdStill={Boolean(selected)}
+          initialView={null}
+          coveredFromBottom={isPhone ? (snap === "peek" ? 0.12 : snap === "half" ? 0.5 : 0.9) : 0}
+          onHover={onGlobeHover}
+          onSelect={select}
+          onReady={() => setGlobeReady(true)}
+        />
+      </Suspense>
+    </div>
+  );
+
+  const attribution = (
+    <p className="text-[11px] text-slate-400">
+      Quakes:{" "}
+      <a className="underline-offset-2 hover:underline" href="https://earthquake.usgs.gov/" target="_blank" rel="noreferrer">
+        USGS
+      </a>{" "}
+      · Imagery: NASA Blue Marble · Globe: react-globe.gl
+    </p>
+  );
+
+  // --- Phone: globe + bottom sheet ----------------------------------------------------------
+  if (isPhone) {
+    return (
+      <div className="absolute inset-x-0 top-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] overflow-hidden">
+        {globe}
+        <div className="pointer-events-none absolute inset-x-0 top-0 p-3">
+          <div className="pointer-events-auto">
+            <Ticker events={visible} onSelect={select} />
+          </div>
+        </div>
+        <BottomSheet
+          label="Earthquake list"
+          snap={snap}
+          onSnapChange={setSnap}
+          peek={
+            <p className="text-center text-sm">
+              <span className="font-semibold">{visible.length.toLocaleString()} quakes</span>{" "}
+              <span className="text-muted">in the {WINDOW_LABEL[filters.window]}</span>
+            </p>
+          }
+        >
+          {!selected && header}
+          {body}
+          <div className="border-t border-border p-4">{attribution}</div>
+        </BottomSheet>
+      </div>
+    );
+  }
+
+  // --- Tablet and desktop -------------------------------------------------------------------
+  const panel = (
+    <aside
+      aria-label="Earthquake list"
+      className="flex h-full w-[380px] max-w-full shrink-0 flex-col border-l border-border bg-surface"
+    >
+      {!isDesktop && (
+        <div className="flex items-center justify-end border-b border-border p-1">
+          <IconButton aria-label="Close panel" onClick={() => setPanelOpen(false)}>
+            <X size={18} aria-hidden />
+          </IconButton>
+        </div>
+      )}
+      {!selected && header}
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">{body}</div>
+    </aside>
+  );
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col items-center px-4 py-10 sm:py-14">
-      <div className="ep-sphere size-44 rounded-full sm:size-56" aria-hidden />
-      <h1 className="mt-10 text-center text-3xl font-semibold tracking-tight sm:text-4xl">
-        {name ? `Hello, ${name}.` : "The planet, live."}
-      </h1>
-      <p className="mt-3 max-w-xl text-center text-muted">
-        Earthquakes, wildfires, storms and more will appear on a spinning 3D Earth here as they happen. The live globe
-        arrives in F3.
-      </p>
-
-      <ul className="mt-10 grid w-full gap-3 sm:grid-cols-3">
-        {CARDS.map(({ to, icon: Icon, title, text }) => (
-          <li key={to}>
-            <Link
-              to={to}
-              className="group flex h-full flex-col rounded-2xl border border-border bg-surface p-5 transition-colors hover:border-accent/60 hover:bg-surface-2"
+    <div className="absolute inset-0 flex overflow-hidden">
+      <div className="relative min-w-0 flex-1 overflow-hidden">
+        {globe}
+        <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start gap-2 p-3">
+          <div className="pointer-events-auto min-w-0 flex-1">
+            <Ticker events={visible} onSelect={select} />
+          </div>
+          {!isDesktop && !panelOpen && (
+            <button
+              type="button"
+              onClick={() => setPanelOpen(true)}
+              className="pointer-events-auto inline-flex h-9 shrink-0 items-center gap-2 rounded-full bg-surface/90 px-3 text-sm font-medium shadow backdrop-blur hover:bg-surface"
             >
-              <Icon size={22} className="text-accent" aria-hidden />
-              <span className="mt-3 font-medium">{title}</span>
-              <span className="mt-1 text-sm text-muted">{text}</span>
-              <span className="mt-4 inline-flex items-center gap-1 text-sm text-accent">
-                Open
-                <ArrowRight size={16} className="transition-transform group-hover:translate-x-0.5" aria-hidden />
-              </span>
-            </Link>
-          </li>
-        ))}
-      </ul>
+              <List size={16} aria-hidden /> List ({visible.length})
+            </button>
+          )}
+        </div>
+        <div className="pointer-events-auto absolute bottom-2 left-3">{attribution}</div>
+      </div>
+      {isDesktop ? panel : panelOpen && <div className="absolute inset-y-0 right-0 z-20 shadow-2xl">{panel}</div>}
     </div>
+  );
+}
+
+function GlobePlaceholder() {
+  return (
+    <div className="absolute inset-0 flex items-center justify-center" aria-hidden>
+      <div className="ep-sphere size-48 rounded-full sm:size-64" />
+    </div>
+  );
+}
+
+function ListSkeleton() {
+  return (
+    <ul aria-busy="true" aria-label="Loading earthquakes" className="divide-y divide-border">
+      {Array.from({ length: 8 }, (_, i) => (
+        <li key={i} className="flex items-center gap-3 px-4 py-3">
+          <span className="h-8 w-12 animate-pulse rounded-md bg-surface-2 motion-reduce:animate-none" />
+          <span className="flex-1 space-y-1.5">
+            <span className="block h-3.5 w-3/4 animate-pulse rounded bg-surface-2 motion-reduce:animate-none" />
+            <span className="block h-3 w-1/3 animate-pulse rounded bg-surface-2 motion-reduce:animate-none" />
+          </span>
+        </li>
+      ))}
+    </ul>
   );
 }

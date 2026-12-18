@@ -7,7 +7,8 @@ import { geoEventSchema, quakeSeverity, type GeoEvent } from "@earth-pulse/commo
  */
 
 export const USGS_FEED_BASE = "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary";
-export type UsgsFeed = "all_hour" | "all_day";
+/** all_hour is polled every minute; all_week is fetched once when this copy becomes leader (backfill). */
+export type UsgsFeed = "all_hour" | "all_day" | "all_week";
 
 /** The outer feed. Each feature is checked separately, so one bad quake doesn't spoil the rest. */
 export const usgsFeedSchema = z.object({
