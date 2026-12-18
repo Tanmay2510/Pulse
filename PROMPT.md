@@ -76,7 +76,7 @@ MongoDB: users · places · events · weather_readings · alerts · notification
 
 Full details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). All request/response and event shapes: [docs/API_CONTRACTS.md](docs/API_CONTRACTS.md).
 
-**Ports:** gateway 4000 · auth 4001 · ingest 4002 · places 4003 · event 4004 · alert 4005 · agent 4006 · web 5173 · Kafka 9092 · Kafka UI 8080 · **Mongo 27018** · **Redis 6380**. Mongo and Redis use non-default ports because this machine already runs a local `mongod` on 27017 and `redis-server` on 6379. Leave those running.
+**Ports:** gateway 4000 · auth 4001 · ingest 4002 · places 4003 · event 4004 · alert 4005 · agent 4006 · web 5180 · Kafka 9092 · Kafka UI 8080 · **Mongo 27018** · **Redis 6380**. Mongo and Redis use non-default ports because this machine already runs a local `mongod` on 27017 and `redis-server` on 6379. Leave those running.
 
 ## 5. Global rules (apply to every feature)
 
@@ -204,8 +204,9 @@ Each feature lists: **Goal · Depends on · Scope · Acceptance criteria · How 
   - `users` collection with a unique email.
   - Register, login, refresh, logout, me.
   - bcrypt password hashing. Access JWT lasts 15 min (HS256, `JWT_ACCESS_SECRET`, includes a `jti`).
-  - Opaque refresh token stored in Redis as `refresh:{token}` (30 days), **rotated on every refresh**.
-  - Logout deletes the refresh token and adds the access token's `jti` to `deny:jti:{jti}` until it expires.
+  - Opaque (random, meaningless) refresh token kept in Redis for 30 days, **rotated on every refresh**.
+  - Logout deletes the refresh token and adds the access token's `jti` to `deny:jti:{jti}` until it expires. Logout is a public path, so it still works after the access token expired.
+  - Only a SHA-256 hash of each refresh token is stored (`refresh:{hash}`).
 - `gateway` (:4000):
   - Proxies `/api/*` to the services. Verifies the JWT, checks the denylist, strips client `x-user-*` headers, and sets `x-user-id` + `x-internal-token`.
   - Redis fixed-window **rate limits** `rl:{scope}:{id}:{window}`:
@@ -316,7 +317,7 @@ Each feature lists: **Goal · Depends on · Scope · Acceptance criteria · How 
 
 **How to test**
 - Automated: sun-position math, magnitude → color/altitude mapping, cache-merge helper.
-- Try it yourself: open http://localhost:5173, wait for a live quake (or replay one in F4), resize to phone width, try keyboard navigation of the list, turn on reduced motion in the OS.
+- Try it yourself: open http://localhost:5180, wait for a live quake (or replay one in F4), resize to phone width, try keyboard navigation of the list, turn on reduced motion in the OS.
 
 **What you'll learn:** how a 3D scene works (camera, textures, layers) · latitude and longitude on a sphere · why the day/night line moves · React state vs server state (TanStack Query) · updating the UI from live socket messages · performance tricks (lazy loading, merged meshes) · bottom sheets and responsive panels · accessibility basics.
 

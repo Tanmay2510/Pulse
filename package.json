@@ -19,13 +19,15 @@
     "infra:reset": "docker compose down -v",
     "infra:status": "docker compose ps",
     "topics": "docker compose run --rm kafka-init",
-    "dev": "npm run dev -w @earth-pulse/template-service",
-    "typecheck": "tsc -p tsconfig.json",
+    "dev": "concurrently -k -n auth,gateway,web -c blue,magenta,green \"npm run dev -w @earth-pulse/auth-service\" \"npm run dev -w @earth-pulse/gateway\" \"npm run dev -w @earth-pulse/web\"",
+    "dev:template": "npm run dev -w @earth-pulse/template-service",
+    "typecheck": "tsc -p tsconfig.json && tsc -p apps/web/tsconfig.json",
     "test": "vitest run",
     "test:watch": "vitest"
   },
   "devDependencies": {
     "@types/node": "26.6.12",
+    "concurrently": "10.1.0",
     "tsx": "4.23.16",
     "typescript": "7.1.2",
     "vite": "8.4.4",

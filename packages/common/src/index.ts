@@ -12,3 +12,4 @@ export * from "./kafka/client";
 export * from "./http/errors";
 export * from "./http/auth";
 export * from "./http/app";
+export * from "./auth/jwt";

@@ -1,0 +1,98 @@
+@import "tailwindcss";
+
+/* Dark mode is switched by the `dark` class on <html> (see ThemeProvider). */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Colour tokens (docs/UI_GUIDE.md section 2). Light values first, dark overrides below. */
+:root {
+  --bg: #f4f6fb;
+  --surface: #ffffff;
+  --surface-2: #eaeef6;
+  --border: #d9dfea;
+  --text: #0f172a;
+  --text-muted: #475569;
+  --accent: #2563eb;
+  --accent-fg: #ffffff;
+  --ok: #15803d;
+  --warn: #b45309;
+  --danger: #dc2626;
+  color-scheme: light;
+}
+
+.dark {
+  --bg: #070b14;
+  --surface: #0e1524;
+  --surface-2: #172138;
+  --border: #24314f;
+  --text: #e6ebf5;
+  --text-muted: #9aa8bf;
+  --accent: #60a5fa;
+  --accent-fg: #06101f;
+  --ok: #22c55e;
+  --warn: #f59e0b;
+  --danger: #f87171;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-border: var(--border);
+  --color-fg: var(--text);
+  --color-muted: var(--text-muted);
+  --color-accent: var(--accent);
+  --color-accent-fg: var(--accent-fg);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --color-danger: var(--danger);
+  --font-sans: ui-sans-serif, system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* A clear focus ring for keyboard users, everywhere. */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* The placeholder globe glow on Live Earth until the real globe arrives in F3. */
+@keyframes ep-drift {
+  from {
+    background-position: 0% 50%;
+  }
+  to {
+    background-position: 200% 50%;
+  }
+}
+
+.ep-sphere {
+  background:
+    radial-gradient(circle at 32% 28%, rgb(186 230 253 / 0.9), transparent 38%),
+    linear-gradient(110deg, #1d4ed8, #0ea5e9, #10b981, #1d4ed8);
+  background-size:
+    100% 100%,
+    200% 100%;
+  animation: ep-drift 18s linear infinite;
+  box-shadow:
+    0 0 60px 12px rgb(59 130 246 / 0.35),
+    inset -24px -28px 60px rgb(2 6 23 / 0.75);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ep-sphere {
+    animation: none;
+  }
+}

@@ -4,7 +4,7 @@ Every shape the parts of Earth Pulse exchange: REST endpoints, live socket event
 
 ## 1. Conventions
 
-- **Base URL (browser):** `http://localhost:5173/api/...` in dev (Vite proxies it to the gateway at `:4000`).
+- **Base URL (browser):** `http://localhost:5180/api/...` in dev (Vite proxies it to the gateway at `:4000`).
 - **Auth:** `Authorization: Bearer <accessToken>`. The gateway verifies it and forwards `x-user-id` to the service.
 - **Internal calls** (service → service, never through the gateway) send `x-internal-token: <INTERNAL_TOKEN>`. User-scoped internal calls also send `x-user-id`.
 - **Errors:** always `{ "error": { "code": "VALIDATION_FAILED", "message": "…", "details": { … } } }`.
@@ -18,19 +18,24 @@ Every shape the parts of Earth Pulse exchange: REST endpoints, live socket event
 
 | Method | Path | Auth | Body → Response |
 |---|---|---|---|
-| POST | `/api/auth/register` | 🔓 | `{name, email, password}` → `{user, accessToken, refreshToken}` |
-| POST | `/api/auth/login` | 🔓 | `{email, password}` → `{user, accessToken, refreshToken}` |
-| POST | `/api/auth/refresh` | 🔓 | `{refreshToken}` → `{accessToken, refreshToken}` (old refresh token is revoked) |
-| POST | `/api/auth/logout` | 🔒 | `{refreshToken}` → `204` |
+| POST | `/api/auth/register` | 🔓 | `{name (1–60), email, password (8–128)}` → `201 {user, accessToken, accessTokenExpiresAt, refreshToken}`; `409 CONFLICT` if the email exists (case-insensitive) |
+| POST | `/api/auth/login` | 🔓 | `{email, password}` → `{user, accessToken, accessTokenExpiresAt, refreshToken}`; `401` "Email or password is incorrect" (same answer for unknown email and wrong password) |
+| POST | `/api/auth/refresh` | 🔓 | `{refreshToken}` → `{accessToken, accessTokenExpiresAt, refreshToken}`. The old refresh token stops working (rotation); a reused or expired one gets `401` |
+| POST | `/api/auth/logout` | 🔓 | `{refreshToken?}` + optional `Authorization: Bearer` → `204`. Revokes the refresh token and denylists the access token. Public so it works even after the access token expired |
 | GET | `/api/auth/me` | 🔒 | → `{user}` |
 
-`user = { id, name, email, createdAt }`. Password: 8–128 characters.
+`user = { id, name, email, createdAt }`. Access tokens last 15 min and refresh tokens 30 days. The password hash never leaves auth-service.
+
+**Gateway errors** (any `/api/*` path):
+- `401 UNAUTHORIZED`: missing token on a private path, or `details.reason` = `expired` | `invalid` | `revoked`.
+- `429 RATE_LIMITED`: a `Retry-After` header plus `details: {scope, retryAfterSeconds}`.
+- `502 UPSTREAM_FAILED`: the service behind the path isn't responding.
 
 ### Gateway (F1)
 
 | Method | Path | Auth | Response |
 |---|---|---|---|
-| GET | `/api/health` | 🔓 | `{status, services: {auth: "ok", …}}` |
+| GET | `/api/health` | 🔓 | `200 {status: "ok", gateway: {redis: "ok"}, services: {auth: "ok", …}}`, or `503` with `status: "degraded"` and each service's `"ok"` \| `"degraded"` \| `"down"` |
 
 ### Events and sources (event-service, ingest-service: F2, F5, F8, F12)
 
@@ -100,6 +105,7 @@ Connect to `/socket.io` with `auth: { token: accessToken }`, or without a token 
 
 | Event | Room | Data | Sent by | Feature |
 |---|---|---|---|---|
+| `notice` | global or user | `{message}` (shown as a toast, max 300 chars) | anyone publishing to `live:*`, e.g. `redis-cli` | F1 |
 | `event:upserted` | global | `GeoEventDoc` | event-service | F2 |
 | `alert:created` | user | `Alert` | alert-service | F7 |
 | `notification:new` | user | `Notification` | alert-service, agent-service | F7 |
@@ -110,7 +116,7 @@ Connect to `/socket.io` with `auth: { token: accessToken }`, or without a token 
 | `chat:message` | user | `{chatId, messageId, role: "assistant", text, done}` | agent-service | F11 |
 | `chat:progress` | user | `{chatId, label}` | agent-service | F11 |
 
-The browser sends nothing over the socket; all actions use REST.
+The browser sends nothing over the socket; all actions use REST. If the handshake token is invalid, expired or logged out, the connection is refused with `connect_error` message `UNAUTHORIZED`. The web app then refreshes its token and reconnects.
 
 ## 4. Kafka messages
 

@@ -7,7 +7,7 @@ We build **one feature at a time**. Each feature goes **Build → Test → Teach
 | # | Feature | Depends on | Built | Tested | Lesson |
 |---|---|---|:-:|:-:|:-:|
 | F0 | Foundation: monorepo, Docker infra, shared code | — | ✅ | ✅ | ✅ [lesson](docs/learn/F0-foundation.md) |
-| F1 | Auth, API gateway and app shell | F0 | ☐ | ☐ | ☐ |
+| F1 | Auth, API gateway and app shell | F0 | ✅ | ✅ | ✅ [lesson](docs/learn/F1-auth-gateway-shell.md) |
 | F2 | Live earthquake pipeline (USGS → Kafka → Mongo) | F1 | ☐ | ☐ | ☐ |
 | F3 | 3D Live Earth (earthquakes) | F2 | ☐ | ☐ | ☐ |
 | F4 | Replay tool (historic quakes on demand) | F2 | ☐ | ☐ | ☐ |
@@ -21,7 +21,7 @@ We build **one feature at a time**. Each feature goes **Build → Test → Teach
 | F12 | Stats and timeline | F2, F3 | ☐ | ☐ | ☐ |
 | F13 | Production polish (Docker images, audit, docs) | F0–F12 | ☐ | ☐ | ☐ |
 
-Mark a box by replacing `☐` with `✅`. **Current status: F0 done (2026-12-18). Next up is F1.**
+Mark a box by replacing `☐` with `✅`. **Current status: F0 and F1 done (2026-12-18). Next up is F2.**
 
 ## How each feature gets built
 
@@ -63,3 +63,22 @@ Add a dated line whenever something changes from the plan.
     - No `build` script until F13 (bundling for Docker). Services run TypeScript directly with tsx.
     - No `asyncHandler` helper: Express 5 forwards errors from async routes on its own.
   - Tested: 37 Vitest tests green and the type check clean. Infra up and healthy (12 topics, `places.changes` compacted). `/health` 200 and turns 503 when Redis is stopped. Demo verified: one message processed once, a duplicate `eventId` skipped, a failing message retried 3× and then sent to `demo.events.dlq`, consumer lag 0.
+- 2026-12-18 (**F1 built**):
+  - New packages: jsonwebtoken 9.0.3, bcryptjs 3.0.3, http-proxy-middleware 4.2.2, socket.io 4.8.4 (+ redis-adapter 8.3.0, client 4.8.4), React 19.3, react-router 8.5, TanStack Query 5.108, Tailwind 4.3, radix-ui 1.9, motion 15, sonner 2.0, lucide-react 1.94, concurrently 10.1.
+  - Changes from the plan:
+    - The website runs on **5180**, not Vite's default 5173, because another project on this machine (ipl-auction-dashboard) uses 5173.
+    - Logout is a public path, so it works after the access token expired.
+    - Refresh tokens are stored hashed.
+    - Added a `notice` live event (toast) for demos.
+  - Bugs found and fixed during live testing:
+    - The logo's globe disappeared on phones (shared SVG gradient id inside the hidden sidebar).
+    - The tablet rail lost its styles (Radix `asChild` can't merge NavLink's function className).
+    - A page reload during a server restart showed the user as logged out (session restore now retries while the server is unreachable).
+  - Tested:
+    - 74 Vitest tests green, type check clean.
+    - Through the website's address: register, duplicate, invalid input, wrong password, login, me, faked `x-user-id`, refresh rotation, reused refresh token, logout and denylist.
+    - The 21st login in a minute got 429 + Retry-After.
+    - Socket.IO: anonymous vs logged-in rooms, bad token refused.
+    - UI at 375 / 768 / 1280: no horizontal scroll, bottom tabs / rail / sidebar.
+    - Keyboard order, light/dark, Reconnecting → Live after a restart.
+  - Not checked live: `prefers-reduced-motion` (the browser pane can't emulate it; the CSS and motion settings are in place).

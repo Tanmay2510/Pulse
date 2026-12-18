@@ -35,10 +35,12 @@ The user doesn't know the tech yet. After each feature passes its tests, teach i
 ## Project facts
 
 - Windows machine. Use PowerShell commands in instructions to the user.
-- Ports: gateway 4000 · auth 4001 · ingest 4002 · places 4003 · event 4004 · alert 4005 · agent 4006 · web 5173 · Kafka 9092 (containers: `kafka:29092`) · Kafka UI 8080 · **Mongo 27018** · **Redis 6380**.
+- Ports: gateway 4000 · auth 4001 · ingest 4002 · places 4003 · event 4004 · alert 4005 · agent 4006 · web 5180 · Kafka 9092 (containers: `kafka:29092`) · Kafka UI 8080 · **Mongo 27018** · **Redis 6380**. Web is on **5180**, not Vite's default 5173, because other Vite projects on this machine use 5173.
 - A local `mongod` (27017) and `redis-server` (6379) already run on this machine. **Don't stop them or use those ports.** The project's own Mongo and Redis run in Docker on 27018 and 6380.
 - Docker Desktop must be running before `npm run infra:up`. It's installed per-user at `%LOCALAPPDATA%\Programs\DockerDesktop`. Containers are named `ep-mongo`, `ep-redis`, `ep-kafka`, `ep-kafka-ui`.
 - In Git Bash, prefix `docker exec` commands that use container paths with `MSYS_NO_PATHCONV=1`, otherwise `/opt/kafka/...` gets rewritten to a Windows path.
+- `npm run dev` starts every built service plus the website (via `concurrently`). Add each new service to that script. `npm run dev:template` runs the F0 example.
+- New gateway routes, public paths and rate limits go in `services/gateway/src/policy.ts`.
 - New services start as a copy of `services/_template` and use `@earth-pulse/common` (`createServiceApp`, `loadConfig`, `runConsumer`, …). The template's `demo.events` topic and port 4099 are for learning only.
 - Node 26, npm 8.10. Ask before changing anything installed globally.
 - Data feeds need **no API keys** (see [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md)). Respect their poll cadences.

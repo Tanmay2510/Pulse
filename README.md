@@ -12,7 +12,11 @@ Earth Pulse streams real earthquakes, wildfires, storms, volcanoes, floods, weat
 
 ## Status
 
-🚧 **Being built one feature at a time.** See [ROADMAP.md](ROADMAP.md) for progress. **Done so far: F0 (Foundation)**: the infrastructure, the shared code and a learning example service. The app itself starts appearing from F1.
+🚧 **Being built one feature at a time.** See [ROADMAP.md](ROADMAP.md) for progress. **Done so far:**
+- **F0 (Foundation):** the infrastructure, the shared code and a learning example service.
+- **F1 (Auth, gateway and app shell):** accounts and login, the single front door, live connection, and the responsive website frame.
+
+The 3D globe arrives in F3.
 
 ## What it's built with
 
@@ -59,22 +63,23 @@ Run these in PowerShell from the project folder, with Docker Desktop open.
    npm run infra:up
    ```
 
-4. Start the services (right now that's the F0 template service on port 4099):
+4. Start the app: auth-service, the gateway and the website, all in one window:
 
    ```powershell
    npm run dev
    ```
 
-5. Check it's healthy:
+5. Open **http://localhost:5180**, create an account, and look for **● Live** in the top bar. To check the backend from PowerShell:
 
    ```powershell
-   Invoke-RestMethod http://localhost:4099/health
+   Invoke-RestMethod http://localhost:5180/api/health
    ```
 
 Other useful commands:
 
 | Command | What it does |
 |---|---|
+| `npm run dev:template` | Run the F0 learning example service on port 4099 |
 | `npm test` | Run the automated tests |
 | `npm run typecheck` | Check the TypeScript for mistakes |
 | `npm run infra:status` | Show the containers and whether they're healthy |
@@ -86,7 +91,7 @@ Other useful commands:
 
 | What | URL / port |
 |---|---|
-| Web app | http://localhost:5173 |
+| Web app | http://localhost:5180 |
 | API gateway | http://localhost:4000 |
 | Kafka UI | http://localhost:8080 |
 | Services | auth 4001 · ingest 4002 · places 4003 · event 4004 · alert 4005 · agent 4006 |

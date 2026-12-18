@@ -1,0 +1,18 @@
+{
+  "name": "@earth-pulse/gateway",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The single public door: JWT check, rate limits, proxy to services, Socket.IO live updates (F1).",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "start": "tsx src/index.ts"
+  },
+  "dependencies": {
+    "@earth-pulse/common": "0.1.0",
+    "@socket.io/redis-adapter": "8.3.0",
+    "http-proxy-middleware": "4.2.2",
+    "socket.io": "4.8.4",
+    "zod": "4.6.7"
+  }
+}

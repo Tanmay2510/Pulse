@@ -48,6 +48,10 @@ export interface ServiceAppOptions {
   checks?: Record<string, HealthCheck>;
   /** Add the service's own routes here. They're registered before the error handlers. */
   routes?: (app: Express) => void;
+  /** Read JSON request bodies (default true). The gateway turns this off so bodies pass through to services untouched. */
+  parseJson?: boolean;
+  /** Runs before everything else, even /health (e.g. trust-proxy settings). */
+  before?: (app: Express) => void;
 }
 
 /**
@@ -58,7 +62,8 @@ export function createServiceApp(options: ServiceAppOptions): Express {
   const { service, logger } = options;
   const app = express();
   app.disable("x-powered-by");
-  app.use(express.json({ limit: "1mb" }));
+  options.before?.(app);
+  if (options.parseJson !== false) app.use(express.json({ limit: "1mb" }));
 
   app.use((req, res, next) => {
     const started = performance.now();

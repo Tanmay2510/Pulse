@@ -31,6 +31,19 @@
  Claude Managed Agents (Anthropic-hosted agent loop) ◄──► agent-service (runs the custom tools)
 ```
 
+**Inside the gateway** (in order, `services/gateway/src/`):
+1. Per-IP rate limits.
+2. `authenticate`:
+   - strips any `x-user-id` / `x-internal-token` sent by the browser;
+   - verifies the Bearer JWT and checks the denylist;
+   - returns 401 on private paths without a valid token;
+   - sets the trusted headers.
+3. Per-user rate limits.
+4. `GET /api/health`.
+5. Proxy to the service whose prefix matches (`/api/auth/*` → auth-service `/auth/*`). Bodies are passed through untouched.
+
+The route table, the public paths and the limits live in [`policy.ts`](../services/gateway/src/policy.ts); each feature adds its lines there. Socket.IO is attached to the same server ([`live.ts`](../services/gateway/src/live.ts)).
+
 **Principles**
 - Each service owns its data. No service reads another service's database.
 - Services talk through **Kafka events** (things that happened) or **internal REST** (questions that need an answer now, protected by `x-internal-token`).
@@ -48,7 +61,7 @@
 | `event-service` | 4004 | `ep_events` | Stores events and weather readings, geo queries, stats, pushes `live:global` | F2, F8, F12 |
 | `alert-service` | 4005 | `ep_alerts` | Matches events to places, alerts, notifications, pushes `live:user:*` | F7 |
 | `agent-service` | 4006 | `ep_agent` | Claude agent sessions: briefings, approvals, chat | F9–F11 |
-| `web` | 5173 | — | React app (Vite dev server proxies `/api` and `/socket.io` to 4000) | F1+ |
+| `web` | 5180 | — | React app (Vite dev server proxies `/api` and `/socket.io` to 4000) | F1+ |
 | `tools/replayer` | — | — | CLI that replays historic quakes into Kafka | F4 |
 | `services/_template` | 4099 | `ep_template` | **Learning example only.** Shows how a service is wired, with a Kafka demo on `demo.events`. Copy it to start a new service | F0 |
 
@@ -82,11 +95,11 @@ Redis runs on host port **6380**. TTL means the key deletes itself after that ti
 | Key pattern | Type | TTL | Owner | Purpose |
 |---|---|---|---|---|
 | `idem:{groupId}:{eventId}` | string | 7 d | common Kafka wrapper | Process each message once per consumer group |
-| `rl:{scope}:{id}:{window}` | string (counter) | 60 s | gateway | Rate limiting (fixed one-minute window) |
+| `rl:{scope}:{id}:{window}` | string (counter) | 60 s | gateway | Rate limiting, fixed one-minute windows (`INCR` + `EXPIRE NX`). `id` = IP for `general`/`auth`, userId for `geocode`/`chat`; `window` = minutes since 1970 |
 | `socket.io#*` | pub/sub channels | — | gateway | Socket.IO Redis adapter |
 | `live:global` | pub/sub channel | — | event-service → gateway | Live events for every viewer |
 | `live:user:{userId}` | pub/sub channel | — | alert-service, agent-service → gateway | Live alerts, notifications, briefing progress, chat for one user |
-| `refresh:{token}` | string → userId | 30 d | auth-service | Refresh tokens (rotated on use) |
+| `refresh:{sha256(token)}` | string → userId | 30 d | auth-service | Refresh tokens: only a SHA-256 hash is stored; read-and-deleted (`GETDEL`) on use, so each works once (rotation) |
 | `deny:jti:{jti}` | string | ≤ 15 min | auth-service (gateway reads) | Logged-out access tokens |
 | `lock:ingest:leader` | string | 90 s (renewed) | ingest-service | Only one poller instance at a time |
 | `dedup:{source}:{externalId}:{version}` | string | 48 h | ingest-service | Publish only new or changed events |
@@ -141,7 +154,9 @@ MongoDB runs on host port **27018**, with one database per service.
 | `REDIS_URL` | `redis://localhost:6380` | all services |
 | `KAFKA_BROKERS` | `localhost:9092` | all services, replayer |
 | `INTERNAL_TOKEN` | long random string | all services |
-| `JWT_ACCESS_SECRET` | long random string | auth-service, gateway |
+| `JWT_ACCESS_SECRET` | long random string (≥ 32 chars) | auth-service, gateway |
+| `GATEWAY_PORT` / `AUTH_PORT` | `4000` / `4001` | gateway / auth-service |
+| `ACCESS_TOKEN_TTL_SECONDS` / `REFRESH_TOKEN_TTL_DAYS` | `900` / `30` | auth-service |
 | `AUTH_URL` … `AGENT_URL` | `http://localhost:4001` … `:4006` | gateway, services calling each other |
 | `USGS_POLL_SECONDS` / `EONET_POLL_MINUTES` / `WEATHER_POLL_MINUTES` | `60` / `10` / `30` | ingest-service |
 | `AGENT_ENABLED` | `false` | agent-service |
@@ -158,9 +173,12 @@ MongoDB runs on host port **27018**, with one database per service.
 earth-pulse/
   package.json · tsconfig.base.json · tsconfig.json · vitest.config.ts · docker-compose.yml · .env.example
   infra/kafka/create-topics.sh
-  packages/common/src/       config · logger · redis · mongo · geo · events/ · kafka/ · http/
+  packages/common/src/       config · logger · redis · mongo · geo · events/ · kafka/ · http/ · auth/jwt
   packages/common/test/      unit tests (Vitest)
   services/_template/        F0 learning example (port 4099)
+  services/auth-service/     src/{index,app,users,token-store}.ts + test/
+  services/gateway/          src/{index,app,policy,middleware,live}.ts + test/
+  apps/web/                  src/{main.tsx, auth/, live/, theme/, layout/, pages/, components/, lib/} + test/
   services/gateway/          services/auth-service/      services/ingest-service/
   services/places-service/   services/event-service/     services/alert-service/
   services/agent-service/    (each: src/index.ts, routes/, models/, consumers/, tests)

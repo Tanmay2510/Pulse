@@ -15,11 +15,15 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 **AI agent** [F9]: an AI model that doesn't just answer once. It *decides which tools to use*, uses them, reads the results, and keeps going until the job is done, like a research assistant who can look things up.
 *In Earth Pulse:* Claude investigates an alert by calling our tools (quake history, weather, nearby events), then writes a briefing.
 
+**Access token** [F1]: the short-lived "visitor pass" (a JWT, 15 minutes) the browser sends with each request as `Authorization: Bearer <token>`. Kept only in memory, so closing the tab forgets it.
+
 **API (Application Programming Interface)** [F1]: a menu of requests one program can make to another, and what it gets back. Like a restaurant menu: you don't go into the kitchen, you order from the menu.
 *In Earth Pulse:* `GET /api/events` is one item on our menu.
 
 **API gateway** [F1]: the single front door for all requests. It checks who you are, applies limits, and sends you to the right room.
 *In Earth Pulse:* `gateway` on port 4000. The browser only ever talks to it.
+
+**ARIA** [F1]: extra labels in the HTML that tell screen readers what something is or does, e.g. `aria-label="Notifications"` on an icon-only button, or `aria-current="page"` on the link for the page you're on.
 
 **Approval (human-in-the-loop)** [F10]: the AI must ask a person before doing something that changes things. The person clicks Approve or Deny.
 *In Earth Pulse:* the agent can *suggest* watching a new place, but only you can say yes.
@@ -42,6 +46,8 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 
 **bcrypt / hashing** [F1]: turning a password into scrambled text that can't be turned back. To check a login, we hash what you typed and compare.
 *In Earth Pulse:* we never store your real password, only its bcrypt hash.
+
+**Breakpoint** [F1]: the screen width at which a layout changes. Ours are 768 px (phone → tablet) and 1024 px (tablet → desktop).
 
 **Bottom sheet** [F3]: a panel that slides up from the bottom of a phone screen and can be dragged taller or shorter.
 *In Earth Pulse:* event details on phones.
@@ -83,6 +89,9 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 
 **Debounce** [F6, F9]: wait until things calm down before acting once. Like a lift that waits a moment for more people instead of leaving with each one.
 *In Earth Pulse:* search waits 250 ms after you stop typing, and the agent writes one briefing per place per 30 min even if 20 quakes hit.
+
+**Denylist** [F1]: a list of things that are no longer allowed, even though they'd otherwise look valid.
+*In Earth Pulse:* when you log out, your access token's id goes on the denylist (`deny:jti:*` in Redis) until it would have expired anyway.
 
 **Dedup (deduplication)** [F2]: making sure the same thing isn't processed or shown twice.
 
@@ -128,6 +137,13 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 ## H
 
 **Haversine distance** [F0]: the formula for the distance between two points on a sphere (the Earth).
+
+**Hash function (SHA-256)** [F1]: turns any text into a fixed-length fingerprint. The same input always gives the same fingerprint, but you can't work backwards from it. bcrypt is a *slow* hash made for passwords; SHA-256 is a *fast* one.
+*In Earth Pulse:* refresh tokens are stored as SHA-256 fingerprints, so a copy of Redis is useless to an attacker.
+
+**Hook (React)** [F1]: a function starting with `use` that lets a component remember things or react to changes, e.g. `useState`, `useEffect`, or our own `useAuth()` and `useLive()`.
+
+**HTTP status code** [F1]: the three-digit number every API answer starts with. 200 OK · 201 created · 204 OK with nothing to send back · 400 your request is wrong · 401 log in first · 404 not found · 409 conflict (e.g. email taken) · 429 too many requests · 500 our fault · 502 a service behind the gateway didn't answer · 503 unhealthy.
 
 **Health check** [F0]: a simple endpoint (`/health`) that says whether a service and its connections are OK.
 
@@ -211,6 +227,12 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 
 **Port mapping** [F0]: connecting a door on your computer to a door inside a container, written `"27018:27017"` (your 27018 → the container's 27017).
 
+**Protected route** [F1]: a page that needs you to be logged in. If you aren't, you're sent to the login page and brought back afterwards.
+*In Earth Pulse:* My Places, Briefings and Ask.
+
+**Proxy (reverse proxy)** [F1]: a go-between that receives a request and forwards it to the right server, then passes the answer back. The caller never talks to that server directly.
+*In Earth Pulse:* the gateway proxies `/api/auth/*` to auth-service, and the Vite dev server proxies `/api` and `/socket.io` to the gateway.
+
 **Producer** [F2]: a program that **writes** messages to a Kafka topic.
 
 **Pub/Sub (Redis)** [F1, F2]: publish/subscribe. One program shouts on a named channel, and everyone listening hears it instantly. Nothing is stored.
@@ -229,7 +251,13 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 
 **Reduced motion** [F3]: an operating-system setting for people who get dizzy from animations. We turn animations off when it's on.
 
-**Refresh token** [F1]: a longer-lived secret used only to get a new access token (JWT) when the old one expires.
+**React Context / Provider** [F1]: a way to share something (the logged-in user, the live connection, the theme) with every component without passing it through each one by hand. The *Provider* holds the value, and components read it with a hook.
+
+**Refresh token** [F1]: a longer-lived secret (30 days) used only to get a new access token when the old one expires.
+**Rotation:** every time it's used, it's swapped for a brand-new one and the old one stops working, so a stolen copy goes stale quickly.
+
+**Room (Socket.IO)** [F1]: a named group of open connections that the server can message all at once.
+*In Earth Pulse:* `global` (everyone) and `user:{id}` (just your own tabs and devices).
 
 **Responsive design** [F1]: one website that rearranges itself to fit phones, tablets and desktops.
 
@@ -245,6 +273,8 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 
 **Severity** [F2]: our 5-level scale: info, minor, moderate, severe, extreme.
 
+**Skip link** [F1]: a hidden "Skip to content" link that appears when a keyboard user presses Tab first, letting them jump past the navigation.
+
 **Socket.IO / WebSocket** [F1]: a connection that **stays open**, so the server can push updates to your browser instantly. Like a phone call instead of sending letters.
 
 **Soft delete** [F6]: marking something as deleted instead of erasing it, so it can be restored (Undo).
@@ -253,6 +283,8 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 *In Earth Pulse:* the biggest quakes of the last 24 h.
 
 ## T
+
+**Toast** [F1]: a small message that pops up for a few seconds and disappears by itself, like "Welcome back, Priya!".
 
 **Texture** [F3]: an image wrapped around a 3D shape, like the Earth photo on our globe.
 
