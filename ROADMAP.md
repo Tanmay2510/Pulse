@@ -12,7 +12,7 @@ We build **one feature at a time**. Each feature goes **Build → Test → Teach
 | F3 | 3D Live Earth (earthquakes) | F2 | ✅ | ✅ | ✅ [lesson](docs/learn/F3-live-earth.md) |
 | F4 | Replay tool (historic quakes on demand) | F2 | ✅ | ✅ | ✅ [lesson](docs/learn/F4-replayer.md) |
 | F5 | NASA natural events (fires, storms, volcanoes…) | F2, F3 | ✅ | ✅ | ✅ [lesson](docs/learn/F5-natural-events.md) |
-| F6 | My Places | F1, F3 | ☐ | ☐ | ☐ |
+| F6 | My Places | F1, F3 | ✅ | ✅ | ✅ [lesson](docs/learn/F6-my-places.md) |
 | F7 | Alerts and notifications | F2, F6 | ☐ | ☐ | ☐ |
 | F8 | Weather and air quality | F6, F7 | ☐ | ☐ | ☐ |
 | F9 | AI risk briefings (LangGraph + LangChain agent, Claude) | F7 | ☐ | ☐ | ☐ |
@@ -21,7 +21,7 @@ We build **one feature at a time**. Each feature goes **Build → Test → Teach
 | F12 | Stats and timeline | F2, F3 | ☐ | ☐ | ☐ |
 | F13 | Production polish (Docker images, audit, docs) | F0–F12 | ☐ | ☐ | ☐ |
 
-Mark a box by replacing `☐` with `✅`. **Current status: F0–F5 done (2026-12-19). Next up is F6.**
+Mark a box by replacing `☐` with `✅`. **Current status: F0–F6 done (2026-12-19). Next up is F7.**
 
 ## How each feature gets built
 
@@ -151,3 +151,16 @@ Add a dated line whenever something changes from the plan.
     - Live: a fake storm (`eonet:ep-demo-f5-storm`) appeared without a reload; its update grew the path from 3 to 4 positions and moved the marker; the closed version removed it from the globe, list and ticker and from Redis. Deleted afterwards.
     - Phone 375: globe + markers, peek sheet "9 quakes · 26 natural", no horizontal scroll. Tablet 768: no horizontal scroll, no markers over the panel.
   - Not confirmed: a real NASA closing (none happened during testing; covered by tests and the fake storm), and a real Polygon event (none in the feed today; covered by tests).
+- 2026-12-19 (**F6 built**):
+  - New: `places-service` (:4003, DB `ep_places`) with list / create / edit / soft delete / restore, `/geocode` (Open-Meteo, cached 24 h), internal routes for F10, and `places.changes` publishing (tombstone on delete). Gateway routes `/api/places` and `/api/geocode` (logged-in only). Web: My Places page, place pins + circles on both globes.
+  - Changes from the plan: place search returns a ready-made `label` ("Tokyo, Japan") instead of `admin1`; restore checks the 20-place limit; Mongoose's deprecated `new: true` option replaced with `returnDocument: "after"` (also in event-service).
+  - Bug caught by a test before it shipped: the edit schema was built from the create schema **with its defaults**, so editing only the radius would have reset the label, magnitude and categories. Fixed by keeping the fields and their defaults separate.
+  - Tested:
+    - 189 Vitest tests green (20 new), type check clean.
+    - API with a throwaway account: geocode (Tokyo, Japan first; repeat answered from cache), create, edit radius only (other fields kept), bad input (clear messages), 401 without login, 404 for unknown and malformed ids, `/internal` not reachable through the gateway.
+    - Kafka `places.changes` (cleanup.policy=compact): Tokyo created 300 km → edited 500 km → **tombstone** → restored.
+    - Browser, desktop: keyboard search "Paris" (↑ ↓ Enter) picked Paris, France and flew there with a 300 km circle; the radius slider redrew the circle live (700 km); Pick on globe set 36.77° N, 8.68° W; saving showed the card at once; Remove showed an Undo toast and Undo brought the place back; a simulated server error on edit rolled the card back with an error toast; "Watch this area" on a storm opened Add pre-filled; the saved place appears as a pin on Live Earth.
+    - Phone 375: one column, foldable globe, no button under 40 px, no horizontal scroll.
+    - The test account, its places and its sessions were deleted afterwards.
+  - Not confirmed: the 20-place limit through the UI (covered by a test and the API rule, not clicked 20 times); touch dragging of the sliders (keyboard and mouse were used).
+  - Note: the computer restarted during testing. Docker Desktop and the containers had to be started again; places in Mongo survived, logins (refresh tokens in Redis) did not, as expected.

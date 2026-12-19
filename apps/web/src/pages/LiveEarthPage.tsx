@@ -1,5 +1,7 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { useSearchParams } from "react-router";
+import { useNavigate, useSearchParams } from "react-router";
+import { useAuth } from "../auth/AuthProvider";
+import { usePlaces } from "../places/api";
 import { List, RefreshCw, X } from "lucide-react";
 import { useMediaQuery } from "../lib/hooks";
 import { storage } from "../lib/storage";
@@ -91,6 +93,17 @@ export function LiveEarthPage() {
   );
 
   const { quakes: query, natural: naturalQuery } = useEarthEvents(onArrival);
+  // Logged in? Show your watched places as green pins with their circles (F6).
+  const { state: auth } = useAuth();
+  const navigate = useNavigate();
+  const myPlaces = usePlaces(auth.status === "authenticated");
+  const placePins = useMemo(
+    () =>
+      auth.status === "authenticated"
+        ? (myPlaces.data ?? []).map((p) => ({ id: p.id, name: p.name, lat: p.lat, lon: p.lon, radiusKm: p.radiusKm }))
+        : [],
+    [auth.status, myPlaces.data],
+  );
   const quakes = useMemo(() => (query.data?.events ?? []).filter((e) => e.category === "earthquakes"), [query.data]);
   const natural = useMemo(() => naturalQuery.data?.events ?? [], [naturalQuery.data]);
   const visibleQuakes = useMemo(() => filterEvents(quakes, filters, now), [quakes, filters, now]);
@@ -254,6 +267,8 @@ export function LiveEarthPage() {
           ref={globeRef}
           events={visibleQuakes}
           natural={visibleNatural}
+          places={placePins}
+          onPlaceClick={() => navigate("/places")}
           ripples={ripples}
           highlight={hovered ?? selected}
           lowPower={lowPower}

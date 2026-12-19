@@ -1,12 +1,15 @@
 import { createElement, forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import Globe, { type GlobeMethods } from "react-globe.gl";
+import { MapPin } from "lucide-react";
 import { categoryStyle, isQuake } from "./categories";
 import { createDayNightMaterial, loadTextures, updateSun } from "./dayNightMaterial";
 import { escapeHtml, overviewAltitude, quakeAltitude, quakeColor, quakeRadius, rippleRadius } from "./style";
 import { placeOf } from "./data";
 import { formatMagnitude, formatSize, relativeTime } from "./format";
 import { latOf, lonOf, type ApiEvent } from "./types";
+import { geodesicCircle } from "../places/geo";
+import { PLACE_COLOR } from "../places/types";
 
 /**
  * The 3D Earth. Shows each quake as a coloured spike, ripples for new arrivals,
@@ -20,6 +23,17 @@ export interface Ripple {
   lat: number;
   lng: number;
   magnitude?: number;
+}
+
+/** A watched place drawn on the globe: a pin and a translucent circle (F6). */
+export interface GlobePlace {
+  id: string;
+  name: string;
+  lat: number;
+  lon: number;
+  radiusKm: number;
+  /** Drawn brighter (e.g. the place being edited). */
+  focused?: boolean;
 }
 
 export interface EarthGlobeHandle {
@@ -44,6 +58,11 @@ interface Props {
   /** Share of the globe's box covered from the bottom (e.g. by the phone bottom sheet), 0–1.
    *  The globe is shifted up so its centre sits in the part you can still see. */
   coveredFromBottom?: number;
+  /** Watched places: pins with radius circles (F6). */
+  places?: GlobePlace[];
+  /** "Pick on globe": clicking the Earth reports the spot (and shows a crosshair cursor). */
+  onPick?(lat: number, lon: number): void;
+  onPlaceClick?(id: string): void;
   onHover(id: string | null): void;
   onSelect(id: string): void;
   onReady?(): void;
@@ -164,16 +183,31 @@ const EarthGlobe = forwardRef<EarthGlobeHandle, Props>(function EarthGlobe(props
   const onSelectRef = useRef(onSelect);
   onHoverRef.current = onHover;
   onSelectRef.current = onSelect;
+  const places = props.places;
+  const onPlaceClickRef = useRef(props.onPlaceClick);
+  onPlaceClickRef.current = props.onPlaceClick;
   const naturalMarkers = useMemo(() => natural.map((event) => ({ kind: "natural" as const, event })), [natural]);
+  const placePins = useMemo(() => (places ?? []).map((place) => ({ kind: "place" as const, place })), [places]);
   const htmlData = useMemo<HtmlDatum[]>(
-    () => (highlight ? [...naturalMarkers, { kind: "highlight", event: highlight }] : naturalMarkers),
-    [naturalMarkers, highlight],
+    () => [...naturalMarkers, ...placePins, ...(highlight ? [{ kind: "highlight" as const, event: highlight }] : [])],
+    [naturalMarkers, placePins, highlight],
   );
   const makeHtmlElement = useCallback((d: object) => {
     const datum = d as HtmlDatum;
     const element = document.createElement("div");
     if (datum.kind === "highlight") {
       element.className = "ep-marker";
+      return element;
+    }
+    if (datum.kind === "place") {
+      const { place } = datum;
+      element.className = place.focused ? "ep-pin ep-pin-focused" : "ep-pin";
+      element.innerHTML = pinSvg();
+      element.title = `${place.name} · watching ${place.radiusKm} km around`;
+      element.addEventListener("click", (e) => {
+        e.stopPropagation();
+        onPlaceClickRef.current?.(place.id);
+      });
       return element;
     }
     const { event } = datum;
@@ -192,6 +226,20 @@ const EarthGlobe = forwardRef<EarthGlobeHandle, Props>(function EarthGlobe(props
     return element;
   }, []);
 
+  // Place circles (F6): "every point exactly N km from the place", drawn as a translucent cap.
+  const circles = useMemo(
+    () =>
+      (places ?? []).map((place) => ({
+        id: place.id,
+        focused: Boolean(place.focused),
+        geometry: { type: "Polygon", coordinates: [geodesicCircle(place, place.radiusKm)] },
+      })),
+    [places],
+  );
+  const onPickRef = useRef(props.onPick);
+  onPickRef.current = props.onPick;
+  const picking = Boolean(props.onPick);
+
   // Storm paths: oldest → newest position, fading in towards the latest.
   const paths = useMemo(() => natural.filter((e) => (e.track?.coordinates.length ?? 0) >= 2), [natural]);
   const pathColor = useCallback((d: object) => {
@@ -206,7 +254,7 @@ const EarthGlobe = forwardRef<EarthGlobeHandle, Props>(function EarthGlobe(props
 
   return (
     // `isolate` keeps everything the globe draws (markers get their own z-index) below panels and sheets.
-    <div ref={containerRef} className="absolute inset-0 isolate">
+    <div ref={containerRef} className={`absolute inset-0 isolate${picking ? " cursor-crosshair" : ""}`}>
       {size.width > 0 && (
         <Globe
           ref={globeRef}
@@ -263,10 +311,20 @@ const EarthGlobe = forwardRef<EarthGlobeHandle, Props>(function EarthGlobe(props
           pathLabel={(d) => `<div class="ep-tip"><strong>${escapeHtml((d as ApiEvent).title)}</strong><br><span>path · ${(d as ApiEvent).track!.coordinates.length} positions</span></div>`}
           onPathClick={(d) => onSelect((d as ApiEvent).id)}
           // Natural-event markers (F5) and the ring on the highlighted (hovered or selected) event.
+          // Watched places (F6): translucent radius circles. Redrawn instantly while the radius slider moves.
+          polygonsData={circles}
+          polygonGeoJsonGeometry={(d) => (d as Circle).geometry as never}
+          polygonCapColor={(d) => ((d as Circle).focused ? "rgba(34,197,94,0.30)" : "rgba(34,197,94,0.14)")}
+          polygonSideColor={() => "rgba(0,0,0,0)"}
+          polygonStrokeColor={() => PLACE_COLOR}
+          polygonAltitude={(d) => ((d as Circle).focused ? 0.007 : 0.005)}
+          polygonsTransitionDuration={0}
+          onPolygonClick={(_d, _e, coords) => onPickRef.current?.(coords.lat, coords.lng)}
+          onGlobeClick={(coords) => onPickRef.current?.(coords.lat, coords.lng)}
           htmlElementsData={htmlData}
-          htmlLat={(d) => latOf((d as HtmlDatum).event)}
-          htmlLng={(d) => lonOf((d as HtmlDatum).event)}
-          htmlAltitude={(d) => markerAltitude((d as HtmlDatum).event)}
+          htmlLat={(d) => datumLat(d as HtmlDatum)}
+          htmlLng={(d) => datumLon(d as HtmlDatum)}
+          htmlAltitude={(d) => datumAltitude(d as HtmlDatum)}
           htmlElement={makeHtmlElement}
           htmlTransitionDuration={0}
           htmlElementVisibilityModifier={(element, isVisible) => {
@@ -289,7 +347,18 @@ const EarthGlobe = forwardRef<EarthGlobeHandle, Props>(function EarthGlobe(props
 
 export default EarthGlobe;
 
-type HtmlDatum = { kind: "natural" | "highlight"; event: ApiEvent };
+type HtmlDatum = { kind: "natural" | "highlight"; event: ApiEvent } | { kind: "place"; place: GlobePlace };
+type Circle = { id: string; focused: boolean; geometry: { type: string; coordinates: unknown } };
+
+const datumLat = (d: HtmlDatum) => (d.kind === "place" ? d.place.lat : latOf(d.event));
+const datumLon = (d: HtmlDatum) => (d.kind === "place" ? d.place.lon : lonOf(d.event));
+const datumAltitude = (d: HtmlDatum) => (d.kind === "place" ? 0.012 : markerAltitude(d.event));
+
+let pinMarkup: string | undefined;
+function pinSvg(): string {
+  pinMarkup ??= renderToStaticMarkup(createElement(MapPin, { size: 16, strokeWidth: 2.5, "aria-hidden": true }));
+  return pinMarkup;
+}
 
 /** Quake rings sit on top of the spike; natural-event markers sit just above the surface. */
 function markerAltitude(event: ApiEvent): number {

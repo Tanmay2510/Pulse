@@ -55,10 +55,10 @@ Every shape the parts of Earth Pulse exchange: REST endpoints, live socket event
 |---|---|---|---|
 | GET | `/api/places` | 🔒 | → `{places: Place[]}` |
 | POST | `/api/places` | 🔒 | `PlaceInput` → `{place}` (max 20 per user → `409`) |
-| PATCH | `/api/places/:id` | 🔒 | partial `PlaceInput` → `{place}` |
+| PATCH | `/api/places/:id` | 🔒 | partial `PlaceInput` (at least one field; `lat` and `lon` together; unknown fields refused) → `{place}`. Fields you don't send are left as they are |
 | DELETE | `/api/places/:id` | 🔒 | → `{place}` (soft delete; publishes a tombstone) |
-| POST | `/api/places/:id/restore` | 🔒 | → `{place}` (undo) |
-| GET | `/api/geocode` | 🔒 | `q` (≥2 chars) → `{results: [{name, admin1, country, countryCode, lat, lon, population}]}` |
+| POST | `/api/places/:id/restore` | 🔒 | → `{place}` (undo; republishes the place; `409` if you're already at 20) |
+| GET | `/api/geocode` | 🔒 | `q` (2–100 chars) → `{results: [{name, label, country, countryCode, lat, lon, population}], cached}` (up to 6; `label` like "Tokyo, Japan"; cached 24 h; rate limit 30/min per user) |
 | GET | `/internal/places` | 🛠 | `userId` → `{places}` |
 | POST | `/internal/places` | 🛠 | `{userId, ...PlaceInput}` → `{place}` (used by the agent after approval, F10) |
 

@@ -1,17 +1,9 @@
 import { Link } from "react-router";
-import { ChartColumn, Compass, FileText, MapPin, MessageCircle } from "lucide-react";
+import { ChartColumn, Compass, FileText, MessageCircle } from "lucide-react";
 import { ComingSoon } from "../components/ComingSoon";
 
 const linkButton =
   "inline-flex h-10 items-center rounded-lg border border-border px-4 text-sm font-medium hover:bg-surface-2";
-
-export function PlacesPage() {
-  return (
-    <ComingSoon icon={MapPin} title="My Places" feature="F6">
-      Save the places you care about (home, family, a trip), each with its own circle and alert rules.
-    </ComingSoon>
-  );
-}
 
 export function BriefingsPage() {
   return (

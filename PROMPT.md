@@ -431,6 +431,8 @@ Each feature lists: **Goal · Depends on · Scope · Acceptance criteria · How 
 
 **What you'll learn:** CRUD · soft delete vs hard delete · optimistic UI and undo · geocoding · **compacted topics and tombstones** (Kafka remembering "the latest version of each thing") · debouncing user input · forms and accessibility.
 
+**As built (2026-12-19):** geocode results carry a ready-made `label`; edits only change the fields sent (the edit schema has no defaults); restore re-checks the 20-place limit; the place list on screen is updated optimistically and rolled back on error; place pins and circles also show on Live Earth for logged-in users.
+
 ---
 
 ### F7: Alerts and notifications

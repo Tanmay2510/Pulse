@@ -3,7 +3,7 @@ import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createLogger, signAccessToken } from "@earth-pulse/common";
 import { createGatewayApp } from "../src/app";
-import { accessFor, rateLimitKey, secondsUntilWindowEnds } from "../src/policy";
+import { LIMIT_RULES, accessFor, rateLimitKey, secondsUntilWindowEnds, serviceRoutes } from "../src/policy";
 import type { Denylist, HitCounter } from "../src/middleware";
 import { liveMessageSchema, roomForChannel } from "../src/live";
 
@@ -25,6 +25,15 @@ describe("policy", () => {
     expect(accessFor("GET", "/api/events/usgs:us7000abcd")).toBe("public");
     expect(accessFor("GET", "/api/sources")).toBe("public");
     expect(accessFor("POST", "/api/events")).toBe("user");
+  });
+
+  it("routes My Places and place search to places-service, for logged-in users only (F6)", () => {
+    const routes = serviceRoutes({ AUTH_URL: "a", EVENT_URL: "e", INGEST_URL: "i", PLACES_URL: "http://places" });
+    expect(routes.filter((r) => r.target === "http://places").map((r) => r.prefix)).toEqual(["/api/places", "/api/geocode"]);
+    expect(accessFor("GET", "/api/places")).toBe("user");
+    expect(accessFor("DELETE", "/api/places/abc")).toBe("user");
+    expect(accessFor("GET", "/api/geocode")).toBe("user");
+    expect(LIMIT_RULES.find((r) => r.scope === "geocode")?.matches("GET", "/api/geocode")).toBe(true);
   });
 
   it("builds one rate-limit key per window", () => {

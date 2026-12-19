@@ -57,7 +57,10 @@ export function createGatewayApp(deps: GatewayDeps) {
       app.get("/api/health", async (_req, res) => {
         const services = Object.fromEntries(
           await Promise.all(
-            deps.routes.map(async (route) => [route.name, await fetchHealth(`${route.target}/health`)] as const),
+            // One check per service (several path prefixes can lead to the same one).
+            [...new Map(deps.routes.map((route) => [route.name, route])).values()].map(
+              async (route) => [route.name, await fetchHealth(`${route.target}/health`)] as const,
+            ),
           ),
         );
         const gateway = Object.fromEntries(

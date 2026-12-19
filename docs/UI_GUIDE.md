@@ -86,6 +86,12 @@ Built with `react-globe.gl` and lazy-loaded so the first page paint is fast.
   - On phones the globe shifts up while the bottom sheet covers part of it.
   - The selected quake is in the URL (`/?event=<id>`), so links can open it directly.
   - Points are merged only above 4,000, to keep hover and click.
+- **As built in F6:**
+  - My Places reuses the same globe component as a preview (lighter textures on small machines). Places are green pins plus a translucent geodesic circle; the one being edited is brighter and redraws as the radius slider moves.
+  - "Pick on globe" is a toggle (`aria-pressed`) with a crosshair cursor; one click drops the pin and switches it off.
+  - Desktop: list and form on the left (440 px), globe on the right. Phone: one column, globe preview folds away ("Hide globe", remembered).
+  - Delete shows a 6-second Undo toast. Every change is optimistic and rolls back with an error toast if the server says no.
+  - On Live Earth, logged-in users see their places as pins with circles; clicking one opens My Places.
 - **As built in F5:**
   - Natural events are HTML markers (a coloured circle with the category's lucide icon). Storm tracks are paths that fade from white (oldest) to the category colour (newest).
   - Natural events are ongoing, so the quake time window doesn't apply to them: they show while open (updated in the last 30 days). The list mixes both, latest activity first.

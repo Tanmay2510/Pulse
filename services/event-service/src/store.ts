@@ -31,7 +31,7 @@ export async function saveEvent(
           // Keep the history short: the newest 20 versions.
           ...(plan.revision ? { $push: { revisions: { $each: [plan.revision], $slice: -20 } } } : {}),
         },
-        { upsert: true, new: true, lean: true },
+        { upsert: true, returnDocument: "after", lean: true },
       );
       return { plan, doc: doc as EventDoc | null };
     }

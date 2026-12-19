@@ -166,6 +166,9 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 
 **Geocoding** [F6]: turning a place name ("Pune") into coordinates (latitude, longitude).
 
+**Geodesic circle** [F6]: a circle drawn on the round Earth: every point exactly the same distance (e.g. 300 km) from the centre. Near the poles it covers more degrees of longitude, so it isn't a flat circle on a map.
+*In Earth Pulse:* the green radius around each watched place.
+
 **GeoJSON** [F2]: a standard way to write map shapes as JSON: Point, LineString (a path) and Polygon (an area). **Coordinates are `[longitude, latitude]`**, longitude first!
 
 **GEO set / GEOSEARCH (Redis)** [F2, F7]: Redis can store points with coordinates and instantly answer "what's within 300 km of here?".
@@ -333,6 +336,9 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 
 **Replay** [F4]: re-sending real past data through the live system, sped up and clearly labelled, to demo or test. Like TV highlights of an old match with "REPLAY" in the corner.
 *In Earth Pulse:* `npm run replay` replays Noto 2024 or Türkiye 2023 onto the globe.
+
+**Rollback (UI)** [F6]: putting the screen back the way it was when an optimistic change fails on the server.
+*In Earth Pulse:* if saving a place fails, the card returns to its old values and a message says why.
 
 **Room (Socket.IO)** [F1]: a named group of open connections that the server can message all at once.
 *In Earth Pulse:* `global` (everyone) and `user:{id}` (just your own tabs and devices).

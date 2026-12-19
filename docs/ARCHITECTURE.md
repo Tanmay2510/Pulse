@@ -192,12 +192,14 @@ earth-pulse/
   services/auth-service/     src/{index,app,users,token-store}.ts + test/
   services/gateway/          src/{index,app,policy,middleware,live}.ts + test/
   services/ingest-service/   src/{index,poller,eonet-poller,leader,health}.ts + test/ (USGS every 60 s, EONET every 10 min)
+  services/places-service/   src/{index,model,logic,events}.ts + test/ (F6)
   services/event-service/    src/{index,model,logic,store,views}.ts + test/ (replays: 24 h expireAt TTL, kept out of Redis views)
   tools/replayer/            src/{index,plan,scenarios}.ts + test/ (F4)
   apps/web/                  src/{main.tsx, auth/, live/, theme/, layout/, pages/, components/, lib/, earth/} + test/
                              earth/ = the Live Earth globe: EarthGlobe, dayNightMaterial, sun, style, categories, data, useQuakes, lists, sheet
+                             places/ = My Places: api (optimistic mutations), list, geo (geodesic circle), GeocodeSearch, PlaceForm, PlaceCard
                              public/textures/ (copied by `npm run textures -w @earth-pulse/web`)
   docs/                      these docs + learn/ lessons
   --- still to come ---
-  services/places-service/ (F6) · services/alert-service/ (F7) · services/agent-service/ (F9)
+  services/alert-service/ (F7) · services/agent-service/ (F9)
 ```

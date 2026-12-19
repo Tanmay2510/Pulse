@@ -1,0 +1,15 @@
+{
+  "name": "@earth-pulse/places-service",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Users' watched places: CRUD with soft delete and undo, geocoding, and the compacted places.changes topic (F6).",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "start": "tsx src/index.ts"
+  },
+  "dependencies": {
+    "@earth-pulse/common": "0.1.0",
+    "zod": "4.6.7"
+  }
+}

@@ -15,11 +15,18 @@ export interface ServiceRoute {
   target: string;
 }
 
-export function serviceRoutes(urls: { AUTH_URL: string; EVENT_URL: string; INGEST_URL: string }): ServiceRoute[] {
+export function serviceRoutes(urls: {
+  AUTH_URL: string;
+  EVENT_URL: string;
+  INGEST_URL: string;
+  PLACES_URL: string;
+}): ServiceRoute[] {
   return [
     { name: "auth", prefix: "/api/auth", target: urls.AUTH_URL },
     { name: "events", prefix: "/api/events", target: urls.EVENT_URL }, // F2
     { name: "ingest", prefix: "/api/sources", target: urls.INGEST_URL }, // F2
+    { name: "places", prefix: "/api/places", target: urls.PLACES_URL }, // F6
+    { name: "places", prefix: "/api/geocode", target: urls.PLACES_URL }, // F6 (same service)
   ];
 }
 
