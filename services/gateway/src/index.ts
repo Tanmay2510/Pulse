@@ -18,6 +18,7 @@ const config = loadConfig({
   EVENT_URL: z.url().default("http://localhost:4004"),
   INGEST_URL: z.url().default("http://localhost:4002"),
   PLACES_URL: z.url().default("http://localhost:4003"),
+  ALERT_URL: z.url().default("http://localhost:4005"),
 });
 const logger = createLogger("gateway", config.LOG_LEVEL);
 

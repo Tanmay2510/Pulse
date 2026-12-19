@@ -13,7 +13,7 @@ We build **one feature at a time**. Each feature goes **Build → Test → Teach
 | F4 | Replay tool (historic quakes on demand) | F2 | ✅ | ✅ | ✅ [lesson](docs/learn/F4-replayer.md) |
 | F5 | NASA natural events (fires, storms, volcanoes…) | F2, F3 | ✅ | ✅ | ✅ [lesson](docs/learn/F5-natural-events.md) |
 | F6 | My Places | F1, F3 | ✅ | ✅ | ✅ [lesson](docs/learn/F6-my-places.md) |
-| F7 | Alerts and notifications | F2, F6 | ☐ | ☐ | ☐ |
+| F7 | Alerts and notifications | F2, F6 | ✅ | ✅ | ✅ [lesson](docs/learn/F7-alerts.md) |
 | F8 | Weather and air quality | F6, F7 | ☐ | ☐ | ☐ |
 | F9 | AI risk briefings (LangGraph + LangChain agent, Claude) | F7 | ☐ | ☐ | ☐ |
 | F10 | Human-in-the-loop approvals (LangGraph interrupts) | F9, F6 | ☐ | ☐ | ☐ |
@@ -21,7 +21,7 @@ We build **one feature at a time**. Each feature goes **Build → Test → Teach
 | F12 | Stats and timeline | F2, F3 | ☐ | ☐ | ☐ |
 | F13 | Production polish (Docker images, audit, docs) | F0–F12 | ☐ | ☐ | ☐ |
 
-Mark a box by replacing `☐` with `✅`. **Current status: F0–F6 done (2026-12-19). Next up is F7.**
+Mark a box by replacing `☐` with `✅`. **Current status: F0–F7 done (2026-12-19). Next up is F8.**
 
 ## How each feature gets built
 
@@ -164,3 +164,18 @@ Add a dated line whenever something changes from the plan.
     - The test account, its places and its sessions were deleted afterwards.
   - Not confirmed: the 20-place limit through the UI (covered by a test and the API rule, not clicked 20 times); touch dragging of the sliders (keyboard and mouse were used).
   - Note: the computer restarted during testing. Docker Desktop and the containers had to be started again; places in Mongo survived, logins (refresh tokens in Redis) did not, as expected.
+- 2026-12-19 (**F7 built**):
+  - New: `alert-service` (:4005, DB `ep_alerts`) with two consumer groups (`alert-places` rebuilds the places read model in Redis from `places.changes`; `alert-matcher` checks every event), alerts + notifications in MongoDB, `alerts.created` on Kafka, live pushes on `live:user:{id}`. Web: live bell with popover, alert toasts, alert arcs, place badges and recent-alerts lists. Gateway routes `/api/alerts` and `/api/notifications`.
+  - Shared consumer: new `replayFromStartEachTime` option (seek to the start on joining the group, skip idempotency).
+  - Changes from the plan: natural events alert by their latest update, not their start; event-service's `/events/near` gained `window=30d` and `by=updated`; a new `GET /api/alerts/summary` feeds the badges; "already nearby" also runs when a place moves, grows or watches new kinds.
+  - Bugs found while running it for real, and fixed:
+    - Rebuilding from the compacted topic created alerts for a place that had been **deleted later in the log** (old versions come before the tombstone). Fix: wait until caught up, then look around only places that still exist (with a test).
+    - A quick restart skipped the rebuild, because Kafka refused to reset a group whose previous member hadn't timed out yet. Fix: the consumer seeks to the start itself when it joins.
+  - Tested:
+    - 208 Vitest tests green (19 new), type check clean.
+    - Acceptance: Wajima (150 km, M4.5+) + Noto replay → **39 alerts = exactly the 39 replayed quakes M4.5+ within 150 km**; live toasts and a bell count of 36 during the replay. Re-sending all 75 quakes: still 39 alerts, 39 notifications, 39 `alerts.created` messages.
+    - Rebuild: deleting `places:geo` and `place:*` and restarting rebuilt the place, created 0 duplicates, and a new test quake 68.6 km SE still alerted.
+    - "Already nearby": a place 33 km from the active Yuma wildfire got an alert within seconds.
+    - Bell: "Mark all read" cleared the badge; the server reported 0 unread. Phone 375: the popover fits, no horizontal scroll.
+    - All test data (account, places, 45 alerts, notifications, 5 fake quakes, 75 replays, dedup notes) was deleted afterwards; deleting the places emptied the read model through tombstones.
+  - Not fully confirmed: the alert arc is visible but small for nearby quakes (made thicker and higher afterwards, not re-checked by eye); toasts and live updates only arrive while the page is visible (a hidden browser pane paused them, as browsers do).

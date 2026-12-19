@@ -4,6 +4,7 @@ import { ChevronDown, MapPin, Plus, RefreshCw } from "lucide-react";
 import { cn } from "../lib/cn";
 import { useMediaQuery, useStoredBoolean } from "../lib/hooks";
 import { usePlaceMutations, usePlaces } from "../places/api";
+import { useAlertSummary } from "../alerts/api";
 import { PlaceCard } from "../places/PlaceCard";
 import { PlaceForm, type DraftPlace } from "../places/PlaceForm";
 import { DEFAULT_PLACE, MAX_PLACES, type Place, type PlaceInput } from "../places/types";
@@ -32,6 +33,7 @@ export function PlacesPage() {
   const places = usePlaces();
   const { create, update, remove } = usePlaceMutations();
   const list = places.data ?? [];
+  const summary = useAlertSummary();
 
   const [editor, setEditor] = useState<Editor>(null);
   const [draft, setDraft] = useState<DraftPlace>(emptyDraft);
@@ -209,7 +211,7 @@ export function PlacesPage() {
             <li key={place.id}>{form}</li>
           ) : (
             <li key={place.id}>
-              <PlaceCard place={place} onShow={() => show(place)} onEdit={() => openEdit(place)} onDelete={() => remove.mutate(place)} />
+              <PlaceCard place={place} alerts24h={summary.data?.[place.id]?.last24h ?? 0} onShow={() => show(place)} onEdit={() => openEdit(place)} onDelete={() => remove.mutate(place)} />
             </li>
           ),
         )}

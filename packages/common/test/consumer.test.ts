@@ -66,6 +66,16 @@ describe("processMessage", () => {
     expect(store.keys.has(`idem:test-group:${envelope.eventId}`)).toBe(true);
   });
 
+  it("re-processes every message when rebuilding a read model (skipIdempotency, F7)", async () => {
+    const { opts, store } = options({ skipIdempotency: true });
+    const value = JSON.stringify(makeEnvelope("demo.message", "test", { text: "hello" }));
+
+    expect(await processMessage(rawMessage(value, "k1", "0"), opts)).toBe("processed");
+    expect(await processMessage(rawMessage(value, "k1", "0"), opts)).toBe("processed"); // read again after a restart
+    expect(opts.onEvent).toHaveBeenCalledTimes(2);
+    expect(store.keys.size).toBe(0); // nothing remembered
+  });
+
   it("skips a duplicate (same eventId delivered twice)", async () => {
     const { opts } = options();
     const value = JSON.stringify(makeEnvelope("demo.message", "test", { text: "hello" }));

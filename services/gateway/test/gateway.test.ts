@@ -28,12 +28,20 @@ describe("policy", () => {
   });
 
   it("routes My Places and place search to places-service, for logged-in users only (F6)", () => {
-    const routes = serviceRoutes({ AUTH_URL: "a", EVENT_URL: "e", INGEST_URL: "i", PLACES_URL: "http://places" });
+    const routes = serviceRoutes({ AUTH_URL: "a", EVENT_URL: "e", INGEST_URL: "i", PLACES_URL: "http://places", ALERT_URL: "http://alerts" });
     expect(routes.filter((r) => r.target === "http://places").map((r) => r.prefix)).toEqual(["/api/places", "/api/geocode"]);
     expect(accessFor("GET", "/api/places")).toBe("user");
     expect(accessFor("DELETE", "/api/places/abc")).toBe("user");
     expect(accessFor("GET", "/api/geocode")).toBe("user");
     expect(LIMIT_RULES.find((r) => r.scope === "geocode")?.matches("GET", "/api/geocode")).toBe(true);
+  });
+
+  it("routes alerts and notifications to alert-service, for logged-in users only (F7)", () => {
+    const routes = serviceRoutes({ AUTH_URL: "a", EVENT_URL: "e", INGEST_URL: "i", PLACES_URL: "p", ALERT_URL: "http://alerts" });
+    expect(routes.filter((r) => r.target === "http://alerts").map((r) => r.prefix)).toEqual(["/api/alerts", "/api/notifications"]);
+    expect(accessFor("GET", "/api/notifications/unread-count")).toBe("user");
+    expect(accessFor("POST", "/api/notifications/read-all")).toBe("user");
+    expect(accessFor("GET", "/api/alerts")).toBe("user");
   });
 
   it("builds one rate-limit key per window", () => {

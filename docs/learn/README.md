@@ -18,7 +18,7 @@ A lesson is written **after** its feature is built and tested.
 | F4 | [Replaying history](F4-replayer.md) | ✅ ready |
 | F5 | [NASA natural events](F5-natural-events.md) | ✅ ready |
 | F6 | [My Places](F6-my-places.md) | ✅ ready |
-| F7 | Alerts and notifications | ⏳ after F7 |
+| F7 | [Alerts and notifications](F7-alerts.md) | ✅ ready |
 | F8 | Weather and air quality | ⏳ after F8 |
 | F9 | AI risk briefings | ⏳ after F9 |
 | F10 | Human-in-the-loop approvals | ⏳ after F10 |

@@ -14,7 +14,9 @@ import { Ticker } from "../earth/Ticker";
 import { biggest, combineEvents, countByCategory, filterEvents, filterNatural, type Filters } from "../earth/data";
 import { useEarthEvents, useEvent } from "../earth/useQuakes";
 import { latOf, lonOf, type ApiEvent } from "../earth/types";
-import type { EarthGlobeHandle, Ripple } from "../earth/EarthGlobe";
+import type { AlertArc, EarthGlobeHandle, Ripple } from "../earth/EarthGlobe";
+import type { Alert } from "../alerts/api";
+import { useLiveEvent } from "../live/LiveProvider";
 
 // The 3D code is big, so it's only downloaded when this page opens.
 const EarthGlobe = lazy(() => import("../earth/EarthGlobe"));
@@ -97,6 +99,18 @@ export function LiveEarthPage() {
   const { state: auth } = useAuth();
   const navigate = useNavigate();
   const myPlaces = usePlaces(auth.status === "authenticated");
+  // A fresh alert draws an arc from the event to your place for 30 seconds (F7).
+  const [arcs, setArcs] = useState<AlertArc[]>([]);
+  const placesRef = useRef(myPlaces.data);
+  placesRef.current = myPlaces.data;
+  const onAlert = useCallback((alert: Alert) => {
+    const place = placesRef.current?.find((p) => p.id === alert.placeId);
+    if (!place || !alert.event?.location) return;
+    const key = `${alert.id}`;
+    setArcs((current) => [...current.filter((a) => a.key !== key), { key, from: alert.event.location, to: { lat: place.lat, lon: place.lon } }]);
+    setTimeout(() => setArcs((current) => current.filter((a) => a.key !== key)), 30_000);
+  }, []);
+  useLiveEvent<Alert>("alert:created", onAlert);
   const placePins = useMemo(
     () =>
       auth.status === "authenticated"
@@ -268,6 +282,7 @@ export function LiveEarthPage() {
           events={visibleQuakes}
           natural={visibleNatural}
           places={placePins}
+          arcs={arcs}
           onPlaceClick={() => navigate("/places")}
           ripples={ripples}
           highlight={hovered ?? selected}

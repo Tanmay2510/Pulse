@@ -55,6 +55,11 @@ export interface ProcessOptions {
   backoffMs?: (attempt: number) => number;
   sleep?: (ms: number) => Promise<void>;
   idempotencyTtlSeconds?: number;
+  /**
+   * Skip the "already processed?" check. Only for consumers that deliberately re-read a topic
+   * from the start (rebuilding a read model, F7) and whose handler is safe to repeat.
+   */
+  skipIdempotency?: boolean;
 }
 
 /** What a dead-lettered message looks like, so someone can inspect or replay it later. */
@@ -151,6 +156,14 @@ export async function processMessage(
 
   // 3. Idempotency: skip anything this consumer group already handled.
   const key = idempotencyKey(groupId, envelope.eventId);
+  if (options.skipIdempotency) {
+    const error = await withRetries(() => options.onEvent(envelope, ctx));
+    if (error !== undefined) {
+      await deadLetter("handler-failed", error, maxAttempts);
+      return "dead-lettered";
+    }
+    return "processed";
+  }
   if (await store.seen(key)) {
     logger.debug({ ...ctx, eventId: envelope.eventId }, "duplicate message skipped");
     return "duplicate";

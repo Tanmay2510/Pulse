@@ -1,4 +1,6 @@
 import { Outlet, useLocation } from "react-router";
+import { AlertsLive } from "../alerts/api";
+import { useAuth } from "../auth/AuthProvider";
 import { Logo } from "../components/Logo";
 import { BottomTabs } from "./BottomTabs";
 import { ConnectionIndicator } from "./ConnectionIndicator";
@@ -15,6 +17,7 @@ import { titleForPath } from "./nav";
 export function AppShell() {
   const { pathname } = useLocation();
   const title = titleForPath(pathname);
+  const { state } = useAuth();
 
   return (
     <div className="flex h-dvh overflow-hidden bg-bg text-fg">
@@ -53,6 +56,8 @@ export function AppShell() {
       </div>
 
       <BottomTabs />
+      {/* Live alerts: toasts, bell count and place badges (F7). */}
+      {state.status === "authenticated" && <AlertsLive />}
     </div>
   );
 }

@@ -130,6 +130,12 @@ Redis runs on host port **6380**. TTL means the key deletes itself after that ti
 | `cache:fdsn:{hash}` | string (JSON) | 24 h | agent-service | Historical-quake tool cache |
 | `lock:agent-run:{threadId}` | string | 60 s (renewed) | agent-service | Only one copy runs (or resumes) a given graph thread at a time |
 
+### How alert-service rebuilds its places list (F7)
+
+- Group `alert-places` jumps back to the start of `places.changes` **every time it starts** (it seeks to each partition's first offset as soon as it joins the group, so it works even right after a restart), and skips the "already processed" check for this topic: rebuilding is safe to repeat.
+- Until it reaches where the topic ended at startup ("catching up"), messages are history: a place may be created early in the log and deleted later. So "already nearby" checks are collected and run only after catching up, for places that still exist.
+- Dedup happens twice: a Redis note `alert:dedup:{placeId}:{eventId}` (fast) and MongoDB's unique index `{placeId, eventId}` (permanent).
+
 ## 5. MongoDB
 
 MongoDB runs on host port **27018**, with one database per service.
@@ -193,13 +199,15 @@ earth-pulse/
   services/gateway/          src/{index,app,policy,middleware,live}.ts + test/
   services/ingest-service/   src/{index,poller,eonet-poller,leader,health}.ts + test/ (USGS every 60 s, EONET every 10 min)
   services/places-service/   src/{index,model,logic,events}.ts + test/ (F6)
+  services/alert-service/   src/{index,model,rules,alerter,places-index}.ts + test/ (F7)
   services/event-service/    src/{index,model,logic,store,views}.ts + test/ (replays: 24 h expireAt TTL, kept out of Redis views)
   tools/replayer/            src/{index,plan,scenarios}.ts + test/ (F4)
   apps/web/                  src/{main.tsx, auth/, live/, theme/, layout/, pages/, components/, lib/, earth/} + test/
                              earth/ = the Live Earth globe: EarthGlobe, dayNightMaterial, sun, style, categories, data, useQuakes, lists, sheet
                              places/ = My Places: api (optimistic mutations), list, geo (geodesic circle), GeocodeSearch, PlaceForm, PlaceCard
+                             alerts/ = alert types, hooks and the live listener (toasts, bell count); bell in layout/TopBarControls
                              public/textures/ (copied by `npm run textures -w @earth-pulse/web`)
   docs/                      these docs + learn/ lessons
   --- still to come ---
-  services/alert-service/ (F7) · services/agent-service/ (F9)
+  services/agent-service/ (F9)
 ```

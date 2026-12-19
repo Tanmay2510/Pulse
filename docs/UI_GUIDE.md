@@ -86,6 +86,11 @@ Built with `react-globe.gl` and lazy-loaded so the first page paint is fast.
   - On phones the globe shifts up while the bottom sheet covers part of it.
   - The selected quake is in the URL (`/?event=<id>`), so links can open it directly.
   - Points are merged only above 4,000, to keep hover and click.
+- **As built in F7:**
+  - The bell shows a live unread badge (screen readers hear "Notifications, N unread"); its popover lists the latest 20 with unread dots, "Mark all read" (optimistic) and links to the event.
+  - Each live alert shows a toast ("M5.4 quake 20 km SW of Wajima") with a View action.
+  - Alert arcs: a dashed red line from the event to the place for 30 seconds (static when reduced motion is on). Short distances make short arcs.
+  - Place cards: "All quiet" or "N alerts in 24 h", and a foldable "Recent alerts" list.
 - **As built in F6:**
   - My Places reuses the same globe component as a preview (lighter textures on small machines). Places are green pins plus a translucent geodesic circle; the one being edited is brighter and redraws as the radius slider moves.
   - "Pick on globe" is a toggle (`aria-pressed`) with a crosshair cursor; one click drops the pin and switches it off.

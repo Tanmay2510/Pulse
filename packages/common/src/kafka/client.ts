@@ -65,6 +65,11 @@ export interface RunConsumerOptions {
   onTombstone?: TombstoneHandler;
   logger: Logger;
   maxAttempts?: number;
+  /**
+   * Re-read every topic from the very first message on EVERY start (not just the first time).
+   * Used to rebuild a read model from a compacted topic (F7). Implies skipIdempotency.
+   */
+  replayFromStartEachTime?: boolean;
 }
 
 /**
@@ -73,14 +78,46 @@ export interface RunConsumerOptions {
  */
 export async function runConsumer(options: RunConsumerOptions): Promise<Consumer> {
   const { kafka, groupId, logger } = options;
+  // Where each partition starts (needed to rewind; old messages may have been compacted away).
+  const starts = new Map<string, string>();
+  if (options.replayFromStartEachTime) {
+    const admin = kafka.admin();
+    await admin.connect();
+    try {
+      for (const topic of options.topics) {
+        for (const p of await admin.fetchTopicOffsets(topic)) starts.set(`${topic}:${p.partition}`, p.low);
+      }
+    } finally {
+      await admin.disconnect();
+    }
+  }
   const consumer = kafka.consumer({ groupId });
   await consumer.connect();
-  await consumer.subscribe({ topics: options.topics, fromBeginning: options.fromBeginning ?? false });
+  await consumer.subscribe({
+    topics: options.topics,
+    fromBeginning: options.replayFromStartEachTime ? true : (options.fromBeginning ?? false),
+  });
 
   const store = redisIdempotencyStore(options.redis);
   const deadLetter = {
     send: (topic: string, key: string | null, value: string) => options.producer.publishRaw(topic, key, value),
   };
+
+  if (options.replayFromStartEachTime) {
+    // As soon as we join the group (first time only), jump every partition we were given back to its start.
+    // Done from inside the consumer, so it works even if the previous copy only just stopped.
+    let rewound = false;
+    consumer.on(consumer.events.GROUP_JOIN, ({ payload }) => {
+      if (rewound) return;
+      rewound = true;
+      for (const [topic, partitions] of Object.entries(payload.memberAssignment)) {
+        for (const partition of partitions) {
+          consumer.seek({ topic, partition, offset: starts.get(`${topic}:${partition}`) ?? "0" });
+        }
+      }
+      logger.info({ groupId }, "rewound to the start to rebuild");
+    });
+  }
 
   await consumer.run({
     eachMessage: async ({ topic, partition, message }) => {
@@ -100,6 +137,7 @@ export async function runConsumer(options: RunConsumerOptions): Promise<Consumer
           deadLetter,
           logger,
           maxAttempts: options.maxAttempts,
+          skipIdempotency: options.replayFromStartEachTime,
         },
       );
       logger.debug({ topic, partition, offset: message.offset, result }, "message handled");

@@ -36,6 +36,13 @@ export interface GlobePlace {
   focused?: boolean;
 }
 
+/** A live alert drawn as an arc from the event to the place it's near (F7). */
+export interface AlertArc {
+  key: string;
+  from: { lat: number; lon: number };
+  to: { lat: number; lon: number };
+}
+
 export interface EarthGlobeHandle {
   /** Zoom in on a point (e.g. a selected quake). */
   flyTo(lat: number, lng: number, altitude?: number): void;
@@ -60,6 +67,8 @@ interface Props {
   coveredFromBottom?: number;
   /** Watched places: pins with radius circles (F6). */
   places?: GlobePlace[];
+  /** Fresh alerts: arcs from each event to its place (F7). */
+  arcs?: AlertArc[];
   /** "Pick on globe": clicking the Earth reports the spot (and shows a crosshair cursor). */
   onPick?(lat: number, lon: number): void;
   onPlaceClick?(id: string): void;
@@ -321,6 +330,19 @@ const EarthGlobe = forwardRef<EarthGlobeHandle, Props>(function EarthGlobe(props
           polygonsTransitionDuration={0}
           onPolygonClick={(_d, _e, coords) => onPickRef.current?.(coords.lat, coords.lng)}
           onGlobeClick={(coords) => onPickRef.current?.(coords.lat, coords.lng)}
+          // Alert arcs (F7): a dashed line running from the event to your place.
+          arcsData={props.arcs ?? NO_ARCS}
+          arcStartLat={(d) => (d as AlertArc).from.lat}
+          arcStartLng={(d) => (d as AlertArc).from.lon}
+          arcEndLat={(d) => (d as AlertArc).to.lat}
+          arcEndLng={(d) => (d as AlertArc).to.lon}
+          arcColor={() => ["#f43f5e", "#fb7185"]}
+          arcStroke={1.2}
+          arcAltitudeAutoScale={0.6}
+          arcDashLength={reducedMotion ? 1 : 0.35}
+          arcDashGap={reducedMotion ? 0 : 0.15}
+          arcDashAnimateTime={reducedMotion ? 0 : 1600}
+          arcsTransitionDuration={0}
           htmlElementsData={htmlData}
           htmlLat={(d) => datumLat(d as HtmlDatum)}
           htmlLng={(d) => datumLon(d as HtmlDatum)}
@@ -346,6 +368,8 @@ const EarthGlobe = forwardRef<EarthGlobeHandle, Props>(function EarthGlobe(props
 });
 
 export default EarthGlobe;
+
+const NO_ARCS: AlertArc[] = [];
 
 type HtmlDatum = { kind: "natural" | "highlight"; event: ApiEvent } | { kind: "place"; place: GlobePlace };
 type Circle = { id: string; focused: boolean; geometry: { type: string; coordinates: unknown } };

@@ -65,6 +65,9 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 **Cache** [F2]: a quick-to-reach copy of something that's slow to get, kept for a short time. Like writing a phone number on a sticky note instead of looking it up every time.
 *In Earth Pulse:* Redis caches event lists (15 s), geocoding (24 h) and weather (15 min).
 
+**Catching up (Kafka)** [F7]: reading a topic's old messages until you reach the newest one. While catching up, you're reading history, not news.
+*In Earth Pulse:* alert-service rebuilds its places list from the start of places.changes and only looks for "already nearby" events once it has caught up.
+
 **Centroid** [F5]: the middle point of a shape.
 *In Earth Pulse:* a wildfire area (polygon) is shown as a marker at its centroid.
 
@@ -95,6 +98,9 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 **Container** [F0]: a sealed box that holds a program plus everything it needs to run, so it works the same on any computer. Like a lunchbox packed with the whole meal.
 
 **Camera (3D)** [F3]: the imaginary eye looking at a 3D scene. Moving it is how you "fly" around the globe; its *altitude* is how far above the surface it is.
+
+**CQRS (command/query split)** [F7]: keeping the data you WRITE (the official copy) separate from copies shaped for fast READING (read models).
+*In Earth Pulse:* places-service owns places in MongoDB; alert-service keeps its own read-only copy in Redis, built from Kafka.
 
 **CRUD** [F6]: **C**reate, **R**ead, **U**pdate, **D**elete, the four basic things you do with saved data.
 
@@ -152,6 +158,9 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 
 ## F
 
+**Fan-out** [F7]: one message, many readers. Several consumer groups each get their own copy of every message on a topic, like one newspaper delivered to many houses.
+*In Earth Pulse:* every new event on geo.events.raw goes to event-service (to store it) and to alert-service (to check places).
+
 **Fixture (test fixture)** [F2]: a saved sample of real-looking data that tests run against, so they don't depend on the internet.
 *In Earth Pulse:* `services/ingest-service/test/fixtures/usgs-feed.json`, a tiny USGS feed with tricky cases.
 
@@ -173,6 +182,9 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 
 **GEO set / GEOSEARCH (Redis)** [F2, F7]: Redis can store points with coordinates and instantly answer "what's within 300 km of here?".
 *In Earth Pulse:* `places:geo` finds which saved places are near a new quake.
+
+**GEOSEARCH (Redis)** [F7]: a Redis command that answers "which saved points are within N km of here?" in a millisecond.
+*In Earth Pulse:* finding the places near a new event.
 
 **Graph (LangGraph): nodes and edges** [F9]: a flowchart. Each **node** is a step ("gather facts", "write briefing") and each **edge** is an arrow saying what comes next, sometimes with a condition ("if the check failed, go back").
 *In Earth Pulse:* the briefing agent is a small graph: gather → write → check.
@@ -304,6 +316,9 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 
 **Producer** [F2]: a program that **writes** messages to a Kafka topic.
 
+**Pub/sub (publish/subscribe)** [F1, F7]: a sender shouts on a named channel and everyone listening hears it at once; nobody stores the message.
+*In Earth Pulse:* alert-service publishes to Redis `live:user:{id}`, the gateway hears it and pushes it to that user's browser.
+
 **Pure function** [F2]: a function whose answer depends only on its inputs and that changes nothing else (no network, no clock, no database). Same input, same output, every time, which makes it easy to test.
 *In Earth Pulse:* business rules like `planReplay` and `quakeSeverity`.
 
@@ -417,6 +432,9 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 **TypeScript** [F0]: JavaScript plus types, which catch mistakes before the code runs.
 
 ## U
+
+**Unique index** [F7]: a database rule that refuses a second record with the same values.
+*In Earth Pulse:* `{placeId, eventId}` on alerts, so the same event can never alert the same place twice.
 
 **Upsert** [F2]: "update if it exists, insert if it doesn't".
 

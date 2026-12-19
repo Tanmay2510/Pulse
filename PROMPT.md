@@ -472,6 +472,8 @@ Each feature lists: **Goal · Depends on · Scope · Acceptance criteria · How 
 
 **What you'll learn:** event-driven fan-out (two consumer groups reading the same topic) · read models / CQRS in plain words · rebuilding state by replaying a log · Redis GEOSEARCH · deduplication at two levels · pub/sub to push live notifications.
 
+**As built (2026-12-19):** the rewind is done by the consumer itself on joining (works right after a restart); "already nearby" checks wait until the replay has caught up, so deleted places never alert; natural events count by their latest update; `GET /api/alerts/summary` feeds the place badges.
+
 ---
 
 ### F8: Weather and air quality

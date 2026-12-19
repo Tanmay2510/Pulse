@@ -1,10 +1,13 @@
-import { Link } from "react-router";
+import { useState } from "react";
+import { Link, useNavigate } from "react-router";
 import { DropdownMenu, Popover } from "radix-ui";
-import { Bell, LogIn, LogOut, Moon, Sun } from "lucide-react";
+import { Bell, CheckCheck, LogIn, LogOut, Moon, Sun } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "../auth/AuthProvider";
 import { IconButton } from "../components/IconButton";
 import { useTheme } from "../theme/ThemeProvider";
+import { useNotificationActions, useNotifications, useUnreadCount } from "../alerts/api";
+import { relativeTime } from "../earth/format";
 
 const menuPanel =
   "z-50 min-w-56 rounded-xl border border-border bg-surface p-1.5 text-sm text-fg shadow-xl shadow-black/20";
@@ -19,28 +22,95 @@ export function ThemeToggle() {
   );
 }
 
-/** The bell. Real alerts arrive in F7; for now it explains what will appear here. */
+/**
+ * The bell: a live unread count, and a list of your latest notifications.
+ * Opening an entry marks it read; "Mark all read" clears the count.
+ */
 export function NotificationBell() {
   const { state } = useAuth();
+  const [open, setOpen] = useState(false);
+  const navigate = useNavigate();
+  const unread = useUnreadCount();
+  const list = useNotifications(open);
+  const { markAllRead, markRead } = useNotificationActions();
+  const count = state.status === "authenticated" ? (unread.data ?? 0) : 0;
+  const label = count ? `Notifications, ${count} unread` : "Notifications";
+
   return (
-    <Popover.Root>
+    <Popover.Root open={open} onOpenChange={setOpen}>
       <Popover.Trigger asChild>
-        <IconButton aria-label="Notifications">
+        <IconButton aria-label={label} className="relative">
           <Bell size={18} aria-hidden />
+          {count > 0 && (
+            <span
+              aria-hidden
+              className="absolute -right-0.5 -top-0.5 flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-bold leading-none text-white"
+            >
+              {count > 99 ? "99+" : count}
+            </span>
+          )}
         </IconButton>
       </Popover.Trigger>
       <Popover.Portal>
-        <Popover.Content align="end" sideOffset={8} className={`${menuPanel} w-72 p-4`}>
-          <p className="font-medium">Notifications</p>
-          {state.status === "authenticated" ? (
-            <p className="mt-1 text-muted">You're all caught up. Alerts about your places will show up here.</p>
-          ) : (
-            <p className="mt-1 text-muted">
+        <Popover.Content align="end" sideOffset={8} collisionPadding={12} className={`${menuPanel} w-[min(22rem,calc(100vw-1.5rem))] p-0`}>
+          <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
+            <p className="font-medium">Notifications</p>
+            {state.status === "authenticated" && count > 0 && (
+              <button
+                type="button"
+                onClick={() => markAllRead.mutate()}
+                className="inline-flex h-8 items-center gap-1 rounded-lg px-2 text-xs font-medium text-accent hover:bg-surface-2"
+              >
+                <CheckCheck size={14} aria-hidden /> Mark all read
+              </button>
+            )}
+          </div>
+          {state.status !== "authenticated" ? (
+            <p className="p-4 text-muted">
               <Link to="/login" className="font-medium text-accent underline-offset-2 hover:underline">
                 Log in
               </Link>{" "}
               to get alerts about the places you care about.
             </p>
+          ) : list.isPending ? (
+            <p className="p-4 text-muted" aria-busy="true">Loading…</p>
+          ) : list.isError ? (
+            <p role="alert" className="p-4 text-danger">Couldn't load notifications.</p>
+          ) : list.data.length === 0 ? (
+            <p className="p-4 text-muted">
+              You're all caught up. When something happens near{" "}
+              <Link to="/places" className="font-medium text-accent underline-offset-2 hover:underline" onClick={() => setOpen(false)}>
+                your places
+              </Link>
+              , it shows up here.
+            </p>
+          ) : (
+            <ul className="max-h-96 overflow-y-auto p-1.5" aria-label="Latest notifications">
+              {list.data.map((n) => (
+                <li key={n.id}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!n.read) markRead.mutate(n.id);
+                      setOpen(false);
+                      navigate(n.link);
+                    }}
+                    className="flex w-full gap-2.5 rounded-lg px-2.5 py-2 text-left hover:bg-surface-2"
+                  >
+                    <span
+                      aria-hidden
+                      className={`mt-1.5 size-2 shrink-0 rounded-full ${n.read ? "bg-transparent" : "bg-rose-500"}`}
+                    />
+                    <span className="min-w-0 flex-1">
+                      <span className={`block text-sm ${n.read ? "text-muted" : "font-medium"}`}>{n.title}</span>
+                      <span className="block truncate text-xs text-muted">{n.body}</span>
+                      <span className="block text-xs text-muted/80">{relativeTime(n.createdAt)}</span>
+                    </span>
+                    {!n.read && <span className="sr-only">(unread)</span>}
+                  </button>
+                </li>
+              ))}
+            </ul>
           )}
         </Popover.Content>
       </Popover.Portal>

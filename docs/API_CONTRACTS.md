@@ -69,6 +69,7 @@ Every shape the parts of Earth Pulse exchange: REST endpoints, live socket event
 | Method | Path | Auth | Query / Body → Response |
 |---|---|---|---|
 | GET | `/api/alerts` | 🔒 | `placeId?, limit≤100, before?` → `{alerts: Alert[]}` |
+| GET | `/api/alerts/summary` | 🔒 | → `{places: {[placeId]: {last24h, latestAt}}}` (for the place-card badges) |
 | POST | `/api/alerts/:id/read` | 🔒 | → `{alert}` |
 | GET | `/api/notifications` | 🔒 | `limit≤100, before?` → `{notifications: Notification[]}` |
 | GET | `/api/notifications/unread-count` | 🔒 | → `{count}` |

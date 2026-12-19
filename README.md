@@ -20,6 +20,7 @@ Earth Pulse streams real earthquakes, wildfires, storms, volcanoes, floods, weat
 - **F4 (Replay tool):** `npm run replay` replays famous past quake sequences (Japan 2024, Türkiye 2023) onto the live globe, fast-forwarded and labelled.
 - **F5 (NASA natural events):** wildfires, storms (with their paths), volcanoes and icebergs from NASA EONET on the globe, with filter chips.
 - **F6 (My Places):** save places to watch (search or pick on the globe), each with its own radius, quake size and hazards; edit, delete and undo feel instant.
+- **F7 (Alerts):** when an event happens near one of your places, you get a live toast, a bell notification and an arc on the globe, with no duplicates.
 
 ## What it's built with
 

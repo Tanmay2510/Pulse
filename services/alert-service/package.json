@@ -1,0 +1,15 @@
+{
+  "name": "@earth-pulse/alert-service",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Matches every new event against users' watched places and tells the right people, live (F7).",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "start": "tsx src/index.ts"
+  },
+  "dependencies": {
+    "@earth-pulse/common": "0.1.0",
+    "zod": "4.6.7"
+  }
+}

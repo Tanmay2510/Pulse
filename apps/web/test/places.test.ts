@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { distanceKm, formatLatLon, geodesicCircle } from "../src/places/geo";
 import { addPlace, draftPlace, isDraftId, patchPlace, removePlace, replacePlace, restorePlace } from "../src/places/list";
 import type { Place, PlaceInput } from "../src/places/types";
+import { alertTitle } from "../src/alerts/api";
 
 describe("geodesicCircle (a place's radius on the round Earth)", () => {
   it("puts every point the chosen distance from the centre, as a closed ring", () => {
@@ -55,5 +56,14 @@ describe("optimistic list helpers", () => {
     const without = removePlace([a, b, c], "b");
     expect(without.map((p) => p.id)).toEqual(["a", "c"]);
     expect(restorePlace(without, b).map((p) => p.id)).toEqual(["a", "b", "c"]);
+  });
+});
+
+describe("alert wording on the website (F7)", () => {
+  it("matches the server's wording", () => {
+    const base = { distanceKm: 120.4, bearing: "NE", placeName: "Pune" };
+    const event = { title: "x", category: "earthquakes", severity: "moderate", magnitude: 5.2, time: "", location: { lat: 0, lon: 0 } };
+    expect(alertTitle({ ...base, event })).toBe("M5.2 quake 120 km NE of Pune");
+    expect(alertTitle({ ...base, event: { ...event, category: "severeStorms" } })).toBe("Storm 120 km NE of Pune");
   });
 });
