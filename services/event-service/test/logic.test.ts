@@ -103,6 +103,7 @@ describe("closing and re-opening (F5)", () => {
   it("can filter by latest update instead of start time", () => {
     const q = listQuerySchema.parse({ window: "30d", by: "updated", status: "open", categories: "wildfires,severeStorms" });
     expect(mongoFilter(q, now)).toEqual({
+      source: { $ne: "open-meteo" },
       sourceUpdatedAt: { $gte: new Date(now - 30 * 24 * 3600_000) },
       category: { $in: ["wildfires", "severeStorms"] },
       status: "open",
@@ -156,6 +157,7 @@ describe("query parameters", () => {
   it("builds the MongoDB filter", () => {
     const filter = mongoFilter({ window: "1h", categories: ["earthquakes"], minMagnitude: 3, status: "open" }, now);
     expect(filter).toEqual({
+      source: { $ne: "open-meteo" }, // per-place weather events are private (F8)
       time: { $gte: new Date(now - 60 * 60 * 1000) },
       category: { $in: ["earthquakes"] },
       magnitude: { $gte: 3 },

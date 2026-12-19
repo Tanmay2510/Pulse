@@ -73,7 +73,8 @@ export function useEarthEvents(onArrival: (event: ApiEvent) => void) {
 export function useEvent(id: string | null, known: ApiEvent | undefined) {
   return useQuery({
     queryKey: ["event", id],
-    queryFn: async () => (await api.request<{ event: ApiEvent }>(`/api/events/${encodeURIComponent(id!)}`, { auth: false })).event,
+    // Sent with your login (if any): private weather events (F8) only open for their place's owner.
+    queryFn: async () => (await api.request<{ event: ApiEvent }>(`/api/events/${encodeURIComponent(id!)}`)).event,
     enabled: Boolean(id) && !known,
     staleTime: 60_000,
   });

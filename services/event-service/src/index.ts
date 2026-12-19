@@ -1,5 +1,5 @@
 /**
- * EVENT-SERVICE (F2): the librarian.
+ * EVENT-SERVICE (F2, F8): the librarian.
  * Reads every GeoEvent from Kafka, files it in MongoDB (with its revision history),
  * keeps fast lookups in Redis, tells browsers about it live, and answers
  * "what happened (near here)?" through its API.
@@ -15,6 +15,7 @@ import {
   createRedis,
   createServiceApp,
   geoEventSchema,
+  isPrivateEvent,
   loadConfig,
   notFound,
   onShutdown,
@@ -23,7 +24,10 @@ import {
   requireInternal,
   runConsumer,
   startHttpServer,
+  weatherReadingSchema,
+  unauthorized,
 } from "@earth-pulse/common";
+import { readingModel, readingToApi, weatherQuerySchema } from "./weather";
 import { eventModel } from "./model";
 import { saveEvent } from "./store";
 import { migrateViews, trimViews, updateViews } from "./views";
@@ -32,6 +36,7 @@ import { listQuerySchema, mongoFilter, nearQuerySchema, toApi } from "./logic";
 const SERVICE = "event-service";
 const config = loadConfig({
   EVENT_PORT: z.coerce.number().int().default(4004),
+  PLACES_URL: z.url().default("http://localhost:4003"),
 });
 const logger = createLogger(SERVICE, config.LOG_LEVEL);
 
@@ -40,6 +45,28 @@ const CACHE_SECONDS = 15;
 async function main() {
   const mongo = await connectMongo(config.MONGO_URL, "ep_events", logger);
   const Event = await eventModel(mongo);
+  const Reading = await readingModel(mongo);
+
+  /**
+   * Does this user own this place? We don't read places-service's database: we ask it
+   * (internal REST), and remember the answer for a minute.
+   */
+  async function ownsPlace(userId: string | undefined, placeId: string): Promise<boolean> {
+    if (!userId) return false;
+    const key = `cache:owned:${userId}`;
+    if (await redis.sismember(key, placeId)) return true;
+    // Not in the remembered list (or nothing remembered yet, or the place is brand new): ask again.
+    const res = await fetch(`${config.PLACES_URL}/internal/places?userId=${encodeURIComponent(userId)}`, {
+      headers: { "x-internal-token": config.INTERNAL_TOKEN },
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!res.ok) throw new Error(`places-service answered HTTP ${res.status}`);
+    const ids = ((await res.json()) as { places: Array<{ id: string }> }).places.map((p) => p.id);
+    const tx = redis.multi().del(key);
+    if (ids.length) tx.sadd(key, ...ids).expire(key, 60);
+    await tx.exec();
+    return ids.includes(placeId);
+  }
   const redis = createRedis(config.REDIS_URL, logger);
   const kafka = createKafka({ clientId: SERVICE, brokers: config.KAFKA_BROKERS, logger });
   const admin = kafka.admin();
@@ -74,6 +101,9 @@ async function main() {
       const now = new Date();
       const { plan, doc } = await saveEvent(Event, event, now);
       if (plan.kind === "stale" || plan.kind === "touch") return;
+      // Per-place weather events are private: stored (so their owner can open them), but kept out of
+      // the public map views and NOT broadcast to every browser. alert-service tells the owner.
+      if (isPrivateEvent(event)) return;
 
       await updateViews(redis, event, now.getTime());
       if (doc) {
@@ -81,6 +111,21 @@ async function main() {
         await redis.publish("live:global", JSON.stringify({ event: "event:upserted", data: toApi(doc) }));
       }
       logger.debug({ id: event.id, plan: plan.kind, revised: Boolean(plan.revision) }, "event stored");
+    },
+  });
+
+  // --- Kafka: weather readings → the time-series collection (F8) ---------------------------
+  const weatherConsumer = await runConsumer({
+    kafka,
+    redis,
+    producer,
+    logger,
+    groupId: "weather-store",
+    topics: [TOPICS.weatherReadings],
+    fromBeginning: true,
+    onEvent: async (envelope) => {
+      const reading = parsePayload(envelope, weatherReadingSchema);
+      await Reading.create({ ...reading, time: new Date(reading.time) });
     },
   });
 
@@ -143,11 +188,29 @@ async function main() {
         res.json({ deleted: deletedCount });
       });
 
+      // GET /weather/:placeId?hours=48 → the place's recent readings (owner only; through the gateway, logged in).
+      app.get("/weather/:placeId", requireInternal(config.INTERNAL_TOKEN), async (req, res) => {
+        const placeId = z.string().min(1).max(100).parse(req.params.placeId);
+        const { hours } = weatherQuerySchema.parse(req.query);
+        const userId = req.header("x-user-id");
+        if (!userId) throw unauthorized();
+        if (!(await ownsPlace(userId, placeId))) throw notFound("No place with that id");
+        const docs = await Reading.find({ placeId, time: { $gte: new Date(Date.now() - hours * 3600_000) } })
+          .sort({ time: 1 })
+          .lean();
+        res.json({ readings: docs.map(readingToApi) });
+      });
+
       // GET /events/usgs:us7000abcd
       app.get("/events/:id", async (req, res) => {
         const id = z.string().min(1).max(200).parse(req.params.id);
         const doc = await Event.findById(id).lean();
         if (!doc) throw notFound("No event with that id");
+        // A private weather event: only the owner of its place may see it (others get "not found").
+        if (isPrivateEvent(doc)) {
+          const placeId = String((doc.details as { placeId?: unknown }).placeId ?? "");
+          if (!(await ownsPlace(req.header("x-user-id"), placeId))) throw notFound("No event with that id");
+        }
         res.json({ event: toApi(doc) });
       });
     },
@@ -157,6 +220,7 @@ async function main() {
   onShutdown(logger, async () => {
     server.close();
     await consumer.disconnect();
+    await weatherConsumer.disconnect();
     await producer.disconnect();
     await admin.disconnect();
     redis.disconnect();

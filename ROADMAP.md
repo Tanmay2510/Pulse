@@ -14,14 +14,14 @@ We build **one feature at a time**. Each feature goes **Build → Test → Teach
 | F5 | NASA natural events (fires, storms, volcanoes…) | F2, F3 | ✅ | ✅ | ✅ [lesson](docs/learn/F5-natural-events.md) |
 | F6 | My Places | F1, F3 | ✅ | ✅ | ✅ [lesson](docs/learn/F6-my-places.md) |
 | F7 | Alerts and notifications | F2, F6 | ✅ | ✅ | ✅ [lesson](docs/learn/F7-alerts.md) |
-| F8 | Weather and air quality | F6, F7 | ☐ | ☐ | ☐ |
+| F8 | Weather and air quality | F6, F7 | ✅ | ✅ | ✅ [lesson](docs/learn/F8-weather.md) |
 | F9 | AI risk briefings (LangGraph + LangChain agent, Claude) | F7 | ☐ | ☐ | ☐ |
 | F10 | Human-in-the-loop approvals (LangGraph interrupts) | F9, F6 | ☐ | ☐ | ☐ |
 | F11 | Ask Earth Pulse (chat + Hugging Face RAG) | F9 | ☐ | ☐ | ☐ |
 | F12 | Stats and timeline | F2, F3 | ☐ | ☐ | ☐ |
 | F13 | Production polish (Docker images, audit, docs) | F0–F12 | ☐ | ☐ | ☐ |
 
-Mark a box by replacing `☐` with `✅`. **Current status: F0–F7 done (2026-12-19). Next up is F8.**
+Mark a box by replacing `☐` with `✅`. **Current status: F0–F8 done (2026-12-19). Next up is F9.**
 
 ## How each feature gets built
 
@@ -179,3 +179,21 @@ Add a dated line whenever something changes from the plan.
     - Bell: "Mark all read" cleared the badge; the server reported 0 unread. Phone 375: the popover fits, no horizontal scroll.
     - All test data (account, places, 45 alerts, notifications, 5 fake quakes, 75 replays, dedup notes) was deleted afterwards; deleting the places emptied the read model through tombstones.
   - Not fully confirmed: the alert arc is visible but small for nearby quakes (made thicker and higher afterwards, not re-checked by eye); toasts and live updates only arrive while the page is visible (a hidden browser pane paused them, as browsers do).
+- 2026-12-19 (**F8 built**):
+  - New: weather poller in ingest-service (its own copy of places from `places.changes`; checks every minute for places due every 30 min; one fetch per 0.1° cell), `weather.readings` stored in a MongoDB **time-series** collection by event-service, `GET /api/weather/:placeId`, extremes as GeoEvents that alert through the F7 pipeline. Web: current conditions + 48 h sparklines (Recharts 3.11.3) on place cards; "Extreme weather" and "Air quality" hazard chips.
+  - Changes from the plan:
+    - **Weather events are private**, because they reveal where a user's place is: kept out of public lists, nearby search, the map views and the live broadcast; only the place's owner can open one.
+    - Extremes get one event per place, kind and day (`open-meteo:{placeId}:{kind}:{day}`), so at most one alert of each kind a day.
+    - Weather alerts use the event's own title ("Wind gusts of 82 km/h at Tokyo") instead of "0 km N of Tokyo".
+    - A 1-minute "due" check instead of a fixed 30-minute timer, so a new place gets weather within a minute.
+    - `WEATHER_THRESHOLDS` (test override) and `POST /internal/weather/poll` (internal, leader only) for testing.
+  - Fixed during testing: chart tooltips were hard to read in dark mode (now themed).
+  - Tested:
+    - 229 Vitest tests green (21 new), type check clean.
+    - Real data: 2 places → first readings within a minute (Tokyo 10.4 °C, gusts 10.4 km/h, AQI 109); `open-meteo` source healthy; the time-series collection was created with a 30-day expiry.
+    - API: owner gets readings; no login 401, someone else's place 404, bad hours 400.
+    - Forced extreme (`WEATHER_THRESHOLDS={"gustKmh":1}`, added to `.env` temporarily and restored byte-for-byte): Tokyo and Yokohama (inside each other's circles) each got **only their own** gust alert; none appeared in public lists or the map views. A private event opens for its owner (200) and not for anyone else (404).
+    - Deleting a place removed it from ingest's list and polled list (live within 3 s, and also during a restart replay).
+    - Browser: current conditions, AQI chip, three sparklines with tooltips (48 h of synthetic readings were inserted for the screenshot), credit line; phone 375 fits, no horizontal scroll.
+    - All test data deleted afterwards (account, places, alerts, 98 readings, 2 weather events).
+  - Not confirmed: a real extreme (none happened; covered by tests and the forced run). Recharts needed one page reload the first time (Vite preparing the new library), which only happens once in development.

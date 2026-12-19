@@ -98,6 +98,12 @@ describe("alert text and shapes", () => {
     });
   });
 
+  it("uses a weather event's own title (it's measured AT the place)", () => {
+    const gust = quake({ category: "weather", title: "Wind gusts of 82 km/h at Wajima", details: { placeId: "p-wajima" } });
+    const alert = buildAlert({ ...wajima, categories: ["weather"] }, gust, { distanceKm: 0, bearing: "N" }, "match", new Date(now));
+    expect(alertTitle(alert)).toBe("Wind gusts of 82 km/h at Wajima");
+  });
+
   it("builds an alert that matches the shared contract", () => {
     const alert = buildAlert(wajima, quake(), { distanceKm: 35, bearing: "E" }, "nearby-on-add", new Date(now));
     expect(alertSchema.safeParse({ ...alert, id: "a1" }).success).toBe(true);

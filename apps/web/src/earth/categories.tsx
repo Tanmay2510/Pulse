@@ -44,11 +44,14 @@ export const CATEGORY_STYLE: Record<string, CategoryStyle> = {
   tempExtremes: { label: "Temperature extremes", color: "#fb7185", Icon: Thermometer },
   manmade: { label: "Man-made", color: "#94a3b8", Icon: TriangleAlert },
   waterColor: { label: "Water colour", color: "#2dd4bf", Icon: Droplets },
-  weather: { label: "Weather", color: "#818cf8", Icon: CloudLightning },
+  weather: { label: "Extreme weather", color: "#818cf8", Icon: CloudLightning },
+  airQuality: { label: "Air quality", color: "#a3e635", Icon: Factory },
 };
 
 /** The natural-event categories EONET can send (everything we draw except earthquakes). */
-export const NATURAL_CATEGORIES = Object.keys(CATEGORY_STYLE).filter((c) => c !== "earthquakes" && c !== "weather");
+export const NATURAL_CATEGORIES = Object.keys(CATEGORY_STYLE).filter(
+  (c) => c !== "earthquakes" && c !== "weather" && c !== "airQuality", // weather/AQ are private to each place (F8)
+);
 
 const FALLBACK: CategoryStyle = { label: "Other", color: "#94a3b8", Icon: TriangleAlert };
 

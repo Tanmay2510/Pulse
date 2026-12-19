@@ -3,6 +3,7 @@ import { distanceKm, formatLatLon, geodesicCircle } from "../src/places/geo";
 import { addPlace, draftPlace, isDraftId, patchPlace, removePlace, replacePlace, restorePlace } from "../src/places/list";
 import type { Place, PlaceInput } from "../src/places/types";
 import { alertTitle } from "../src/alerts/api";
+import { aqiLevel, describeRange, weatherLabel } from "../src/places/weather";
 
 describe("geodesicCircle (a place's radius on the round Earth)", () => {
   it("puts every point the chosen distance from the centre, as a closed ring", () => {
@@ -65,5 +66,38 @@ describe("alert wording on the website (F7)", () => {
     const event = { title: "x", category: "earthquakes", severity: "moderate", magnitude: 5.2, time: "", location: { lat: 0, lon: 0 } };
     expect(alertTitle({ ...base, event })).toBe("M5.2 quake 120 km NE of Pune");
     expect(alertTitle({ ...base, event: { ...event, category: "severeStorms" } })).toBe("Storm 120 km NE of Pune");
+  });
+});
+
+describe("weather on place cards (F8)", () => {
+  it("puts AQI into the EPA's bands", () => {
+    expect([50, 51, 101, 151, 201, 301].map((a) => aqiLevel(a).label)).toEqual([
+      "Good",
+      "Moderate",
+      "Unhealthy for sensitive groups",
+      "Unhealthy",
+      "Very unhealthy",
+      "Hazardous",
+    ]);
+    expect(aqiLevel(null).label).toBe("No data");
+  });
+
+  it("turns weather codes into words", () => {
+    expect([0, 2, 3, 45, 53, 63, 81, 73, 95].map(weatherLabel)).toEqual([
+      "Clear",
+      "Partly cloudy",
+      "Cloudy",
+      "Fog",
+      "Drizzle",
+      "Rain",
+      "Rain",
+      "Snow",
+      "Thunderstorm",
+    ]);
+  });
+
+  it("describes a chart in words for screen readers", () => {
+    expect(describeRange([8, 14.5, 11], "°C")).toBe("from 8 to 14.5 °C, now 11 °C");
+    expect(describeRange([], "AQI")).toBe("no data yet");
   });
 });

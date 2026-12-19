@@ -511,6 +511,8 @@ Each feature lists: **Goal · Depends on · Scope · Acceptance criteria · How 
 
 **What you'll learn:** time-series data and why MongoDB has a special collection for it · one service consuming another's compacted topic · reusing a pipeline (extremes become normal events) · charts in React.
 
+**As built (2026-12-19):** weather events are private to the place's owner (kept out of public lists, map views and the live broadcast); one extreme event per place, kind and day; a 1-minute due check gives new places weather within a minute; `WEATHER_THRESHOLDS` and `POST /internal/weather/poll` exist for testing.
+
 ---
 
 ### F9: AI risk briefings (LangGraph agent with Claude)

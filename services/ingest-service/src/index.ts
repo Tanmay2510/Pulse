@@ -1,8 +1,9 @@
 /**
- * INGEST-SERVICE (F2, F5): the shopper.
- * Every minute it asks USGS "any new earthquakes?", and every 10 minutes it asks NASA EONET
- * "which wildfires, storms, volcanoes… are active?". It cleans each one into a GeoEvent
- * and puts new or changed ones on the Kafka topic `geo.events.raw`.
+ * INGEST-SERVICE (F2, F5, F8): the shopper.
+ * Every minute it asks USGS "any new earthquakes?", every 10 minutes it asks NASA EONET
+ * "which wildfires, storms, volcanoes… are active?", and every 30 minutes it fetches the weather
+ * and air quality for each watched place (Open-Meteo). Events go to `geo.events.raw`,
+ * weather readings to `weather.readings`; extreme weather also becomes an event.
  * Only one running copy polls at a time (the leader); others stand by.
  */
 import { hostname } from "node:os";
@@ -26,7 +27,22 @@ import { Leadership, redisLockStore } from "./leader";
 import { SOURCES, redisHealthStore, sourceKey, toSourceHealth } from "./health";
 import { createUsgsPoller } from "./poller";
 import { createEonetPoller } from "./eonet-poller";
-import { EONET_URL, USGS_FEED_BASE, geoEventSchema, type UsgsFeed } from "@earth-pulse/common";
+import { createWeatherPoller, type WeatherPlace } from "./weather-poller";
+import {
+  AIR_QUALITY_URL,
+  DEFAULT_THRESHOLDS,
+  EONET_URL,
+  FORECAST_URL,
+  USGS_FEED_BASE,
+  airQualityQuery,
+  forecastQuery,
+  geoEventSchema,
+  parsePayload,
+  placeSchema,
+  requireInternal,
+  runConsumer,
+  type UsgsFeed,
+} from "@earth-pulse/common";
 
 const SERVICE = "ingest-service";
 const config = loadConfig({
@@ -35,6 +51,23 @@ const config = loadConfig({
   USGS_FEED_BASE: z.url().default(USGS_FEED_BASE),
   EONET_POLL_MINUTES: z.coerce.number().int().min(5, "Please poll EONET no faster than every 5 minutes").default(10),
   EONET_URL: z.url().default(EONET_URL),
+  WEATHER_POLL_MINUTES: z.coerce.number().int().min(15, "Please poll the weather no faster than every 15 minutes").default(30),
+  FORECAST_URL: z.url().default(FORECAST_URL),
+  AIR_QUALITY_URL: z.url().default(AIR_QUALITY_URL),
+  /** For tests and demos only: lower thresholds as JSON, e.g. {"gustKmh":5}. */
+  WEATHER_THRESHOLDS: z
+    .string()
+    .optional()
+    .transform((s) => (s ? JSON.parse(s) : {}))
+    .pipe(
+      z.object({
+        gustKmh: z.number().optional(),
+        heatC: z.number().optional(),
+        coldC: z.number().optional(),
+        rainMmPer15Min: z.number().optional(),
+        usAqi: z.number().optional(),
+      }),
+    ),
 });
 const logger = createLogger(SERVICE, config.LOG_LEVEL);
 
@@ -61,6 +94,14 @@ async function fetchEonet(): Promise<unknown> {
 }
 
 const EONET_OPEN_KEY = "eonet:open";
+const WEATHER_PLACES_KEY = "ingest:places";
+const WEATHER_POLLED_KEY = "ingest:weather:polled";
+
+async function getJson(url: string, what: string): Promise<unknown> {
+  const res = await fetch(url, { signal: AbortSignal.timeout(15_000), headers: { "user-agent": "earth-pulse-learning-project" } });
+  if (!res.ok) throw new Error(`${what} answered HTTP ${res.status}`);
+  return res.json();
+}
 
 async function main() {
   const redis = createRedis(config.REDIS_URL, logger);
@@ -112,6 +153,72 @@ async function main() {
     logger,
   });
 
+  // --- Weather (F8) -----------------------------------------------------------------------
+  // Our own copy of every place (from the compacted places.changes topic, re-read on every start).
+  // Every copy of ingest-service keeps it; only the leader polls.
+  const weatherPlacesConsumer = await runConsumer({
+    kafka,
+    redis,
+    producer,
+    logger,
+    groupId: "ingest-weather-places",
+    topics: [TOPICS.placesChanges],
+    replayFromStartEachTime: true,
+    onEvent: async (envelope) => {
+      const place = parsePayload(envelope, placeSchema);
+      const value: WeatherPlace = { id: place.id, name: place.name, lat: place.lat, lon: place.lon };
+      await redis.hset(WEATHER_PLACES_KEY, place.id, JSON.stringify(value));
+    },
+    // Deleted place: stop polling its weather.
+    onTombstone: async (placeId) => {
+      await redis.multi().hdel(WEATHER_PLACES_KEY, placeId).hdel(WEATHER_POLLED_KEY, placeId).exec();
+    },
+  });
+
+  const thresholds = { ...DEFAULT_THRESHOLDS, ...config.WEATHER_THRESHOLDS };
+  if (Object.keys(config.WEATHER_THRESHOLDS).length) logger.warn({ thresholds }, "weather thresholds overridden (test/demo mode)");
+  const weather = createWeatherPoller({
+    places: {
+      async all() {
+        return Object.values(await redis.hgetall(WEATHER_PLACES_KEY)).map((json) => JSON.parse(json) as WeatherPlace);
+      },
+      async lastPolled() {
+        const hash = await redis.hgetall(WEATHER_POLLED_KEY);
+        return new Map(Object.entries(hash).map(([id, ms]) => [id, Number(ms)]));
+      },
+      async markPolled(ids, at) {
+        if (ids.length) await redis.hset(WEATHER_POLLED_KEY, Object.fromEntries(ids.map((id) => [id, String(at)])));
+      },
+    },
+    fetchForecast: (lat, lon) => getJson(`${config.FORECAST_URL}?${forecastQuery(lat, lon)}`, "Open-Meteo forecast"),
+    fetchAirQuality: (lat, lon) => getJson(`${config.AIR_QUALITY_URL}?${airQualityQuery(lat, lon)}`, "Open-Meteo air quality"),
+    publishReading: (reading) =>
+      producer.publish(TOPICS.weatherReadings, {
+        key: reading.placeId,
+        value: makeEnvelope(EVENT_TYPES.weatherReadingRecorded, SERVICE, reading),
+      }),
+    publishEvent: publish,
+    dedup,
+    health: redisHealthStore(redis),
+    logger,
+    cadenceMs: config.WEATHER_POLL_MINUTES * 60_000,
+    thresholds,
+  });
+  let weatherTimer: NodeJS.Timeout | undefined;
+  function scheduleWeather(ms: number) {
+    clearTimeout(weatherTimer);
+    if (!stopped) weatherTimer = setTimeout(() => void weatherLoop(), ms);
+  }
+  async function weatherLoop() {
+    if (!leadership.isLeader()) return;
+    try {
+      await weather.pollDue();
+    } catch (error) {
+      logger.warn({ err: (error as Error).message }, "weather poll failed");
+    }
+    scheduleWeather(60_000); // look for due places every minute
+  }
+
   // --- The polling loop: only runs while we're the leader --------------------------------
   let backfilled = false; // first poll as leader fetches the whole last week (the globe can show 7 days)
   let failures = 0;
@@ -131,6 +238,7 @@ async function main() {
         backfilled = false;
         schedule(0);
         scheduleEonet(2_000);
+        scheduleWeather(5_000);
       }
     },
   });
@@ -195,6 +303,15 @@ async function main() {
     },
     routes: (app) => {
       // GET /sources -> health of every data feed (public, through the gateway as /api/sources)
+      // POST /internal/weather/poll: poll every place now (testing / demos). Leader only.
+      app.post("/internal/weather/poll", requireInternal(config.INTERNAL_TOKEN), async (_req, res) => {
+        if (!leadership.isLeader()) {
+          res.status(409).json({ error: { code: "NOT_LEADER", message: "Another copy of ingest-service is polling" } });
+          return;
+        }
+        res.json(await weather.pollDue({ force: true }));
+      });
+
       app.get("/sources", async (_req, res) => {
         const sources = await Promise.all(
           Object.entries(SOURCES).map(async ([name, { cadenceSeconds }]) =>
@@ -211,6 +328,8 @@ async function main() {
     stopped = true;
     clearTimeout(timer);
     clearTimeout(eonetTimer);
+    clearTimeout(weatherTimer);
+    await weatherPlacesConsumer.disconnect();
     await leadership.stop(); // hand the lock back so another copy can take over at once
     server.close();
     await producer.disconnect();

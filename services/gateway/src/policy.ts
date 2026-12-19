@@ -28,6 +28,7 @@ export function serviceRoutes(urls: {
     { name: "ingest", prefix: "/api/sources", target: urls.INGEST_URL }, // F2
     { name: "places", prefix: "/api/places", target: urls.PLACES_URL }, // F6
     { name: "places", prefix: "/api/geocode", target: urls.PLACES_URL }, // F6 (same service)
+    { name: "events", prefix: "/api/weather", target: urls.EVENT_URL }, // F8 (event-service, logged in)
     { name: "alerts", prefix: "/api/alerts", target: urls.ALERT_URL }, // F7
     { name: "alerts", prefix: "/api/notifications", target: urls.ALERT_URL }, // F7 (same service)
   ];

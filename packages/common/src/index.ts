@@ -16,3 +16,4 @@ export * from "./http/app";
 export * from "./auth/jwt";
 export * from "./sources/usgs";
 export * from "./sources/eonet";
+export * from "./sources/openmeteo";

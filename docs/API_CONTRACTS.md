@@ -43,9 +43,9 @@ Every shape the parts of Earth Pulse exchange: REST endpoints, live socket event
 |---|---|---|---|
 | GET | `/api/events` | 🔓 | `window=1h\|24h\|7d\|30d` (default 24h), `by=time\|updated` (default `time` = when it started; `updated` = latest update, for ongoing natural events, F5), `categories=a,b`, `minMagnitude`, `status=open\|all` (default all), `limit` 1–5000 (default 2000) → `{events: GeoEventDoc[], generatedAt}`, newest first, cached 15 s |
 | GET | `/api/events/near` | 🔓 | `lat, lon, radiusKm` 1–2000 (default 300), `window` (default 7d), `categories`, `minMagnitude`, `limit` ≤1000 → `{events: (GeoEventDoc & {distanceKm})[], generatedAt}`, nearest first (MongoDB `$geoNear` on the 2dsphere index), cached 15 s |
-| GET | `/api/events/:id` | 🔓 | → `{event: GeoEventDoc}` (with `revisions`); `404` if unknown. Ids contain a colon, e.g. `/api/events/usgs:us7000u727` |
+| GET | `/api/events/:id` | 🔓 | → `{event: GeoEventDoc}` (with `revisions`); `404` if unknown. Private weather events (`source: open-meteo`, F8) answer only the owner of `details.placeId` (others get `404`); they never appear in `/api/events` or `/api/events/near`. Ids contain a colon, e.g. `/api/events/usgs:us7000u727` |
 | GET | `/api/stats` | 🔓 | → `{topQuakes24h[], countsByCategory: {"24h": {…}, "7d": {…}}, quakesPerHour24h[], generatedAt}` (F12) |
-| GET | `/api/weather/:placeId` | 🔒 | `hours≤168` (default 48) → `{readings: WeatherReading[]}` (owned places only; F8) |
+| GET | `/api/weather/:placeId` | 🔒 | `hours` 1–168 (default 48) → `{readings: WeatherReading[]}`, oldest first (owned places only, else `404`; F8) |
 | GET | `/api/sources` | 🔓 | → `{sources: [{name, lastPollAt, lastOkAt, lastError, lastCount, emittedTotal, healthy}], leader}`. `healthy` = a successful poll within 3× the cadence; `leader` = whether the answering ingest copy is the one polling |
 | DELETE | `/internal/replays` (event-service only, no gateway route) | 🛠 | → `{deleted: number}`. Removes every replayed quake (`replay` field set) and clears the `cache:events:*` keys. Used by `npm run replay -- --clear` (F4) |
 

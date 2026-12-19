@@ -33,6 +33,21 @@ export function naturalEventSeverity(category: string, magnitude?: number, unit?
   return "minor";
 }
 
+/** US AQI (F8): 151–200 moderate · 201–300 severe · ≥301 extreme. Below 151 isn't an alert. */
+export function aqiSeverity(usAqi: number): Severity {
+  if (usAqi >= 301) return "extreme";
+  if (usAqi >= 201) return "severe";
+  if (usAqi >= 151) return "moderate";
+  return "info";
+}
+
+/** Wind gusts in km/h (F8): 75–99 severe · ≥100 extreme. */
+export function gustSeverity(gustKmh: number): Severity {
+  if (gustKmh >= 100) return "extreme";
+  if (gustKmh >= 75) return "severe";
+  return "info";
+}
+
 const ORDER: Severity[] = ["info", "minor", "moderate", "severe", "extreme"];
 
 /** Is `a` at least as serious as `b`? e.g. atLeast("severe", "moderate") === true */

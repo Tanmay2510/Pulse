@@ -86,7 +86,8 @@ Earth Pulse uses only **free, public data feeds with no API keys**. Every endpoi
   - rounding coordinates to 0.1° and de-duplicating places
   - polling every 30 min
   - caching agent lookups for 15 min and geocoding for 24 h
-- **Credit (required):** "Weather data by Open-Meteo.com" (CC BY 4.0).
+- **Credit (required):** "Weather data by Open-Meteo.com" (CC BY 4.0). Shown on My Places.
+- **As built (F8, 2026-12-19):** we ask for `timezone=GMT`, so `current.time` is UTC without a "Z" (e.g. `2026-12-19T07:30`). Forecast `current` is a 15-minute value, air quality an hourly one. Places are grouped into 0.1° cells and each cell is fetched once (2 calls) per 30 minutes; if air quality fails, the reading just has no AQI. Seen on 2026-12-19 for Tokyo: 10.8 °C, gusts 10.4 km/h, US AQI 109.
 
 ## Globe textures (F3)
 

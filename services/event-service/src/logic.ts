@@ -140,6 +140,8 @@ export function mongoFilter(
   now: number,
 ) {
   return {
+    // Per-place weather events (F8) are private to their owner: never in public lists or searches.
+    source: { $ne: "open-meteo" },
     [q.by === "updated" ? "sourceUpdatedAt" : "time"]: { $gte: new Date(now - WINDOWS[q.window]) },
     ...(q.categories.length ? { category: { $in: q.categories } } : {}),
     ...(q.minMagnitude === undefined ? {} : { magnitude: { $gte: q.minMagnitude } }),

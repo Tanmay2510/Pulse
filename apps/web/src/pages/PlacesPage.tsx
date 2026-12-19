@@ -263,6 +263,15 @@ export function PlacesPage() {
 
         {editor?.mode === "add" && form}
         {body}
+        {list.length > 0 && (
+          <p className="text-[11px] text-muted">
+            Weather data by{" "}
+            <a className="underline-offset-2 hover:underline" href="https://open-meteo.com/" target="_blank" rel="noreferrer">
+              Open-Meteo.com
+            </a>{" "}
+            (CC BY 4.0)
+          </p>
+        )}
       </section>
 
       {isWide && <div className="min-h-0 flex-1 lg:sticky lg:top-0 lg:pb-6">{map}</div>}

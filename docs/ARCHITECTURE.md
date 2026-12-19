@@ -113,7 +113,10 @@ Redis runs on host port **6380**. TTL means the key deletes itself after that ti
 | `dedup:{source}:{externalId}:{version}` | string | 8 d (USGS), 45 d (EONET) | ingest-service | Publish only new or changed events. USGS version = `updated`; EONET version = `{observations}:{latestDate}` |
 | `eonet:open` | hash eventId → GeoEvent JSON | — | ingest-service | EONET events last seen as open, so one that disappears from NASA's list is published once as `closed` (F5) |
 | `source:{usgs\|eonet\|open-meteo}` | hash | — | ingest-service | Source health: lastPollAt, lastOkAt, lastError, lastCount, emittedTotal |
-| `ingest:places` | hash placeId → {lat,lon} | — | ingest-service | Places to fetch weather for (built from `places.changes`) |
+| `ingest:places` | hash placeId → {id, name, lat, lon} | — | ingest-service | Places to fetch weather for (built from `places.changes`, re-read on every start; a tombstone removes the place) |
+| `ingest:weather:polled` | hash placeId → epoch ms | — | ingest-service | When each place's weather was last fetched; a place is due again after `WEATHER_POLL_MINUTES` |
+| `dedup:weather:{placeId}:{time}` | string | 2 d | ingest-service | Publish each reading once |
+| `cache:owned:{userId}` | set of placeIds | 60 s | event-service | Which places a user owns (asked from places-service), for `/weather/:placeId` and private events |
 | `geo:events:active` | GEO set | — | event-service | Active events, for fast nearby lookups: open quakes from the last 7 days and open natural events updated in the last 30 days, never replays (points beyond ±85.05° latitude can't be stored and are skipped) |
 | `until:events:active` | sorted set (score = "active until", epoch ms) | — | event-service | Trims `geo:events:active` once each entry expires. Replaced F2's `time:events:active` (migrated automatically on start, F5) |
 | `rank:quakes:24h` | sorted set (score = magnitude) | — | event-service | Biggest quakes leaderboard |
@@ -129,6 +132,14 @@ Redis runs on host port **6380**. TTL means the key deletes itself after that ti
 | `cache:weather:{lat}:{lon}` / `cache:aq:{lat}:{lon}` | string (JSON) | 15 min | agent-service | Agent tool cache |
 | `cache:fdsn:{hash}` | string (JSON) | 24 h | agent-service | Historical-quake tool cache |
 | `lock:agent-run:{threadId}` | string | 60 s (renewed) | agent-service | Only one copy runs (or resumes) a given graph thread at a time |
+
+### Weather and private events (F8)
+
+- ingest-service keeps its own copy of the places (group `ingest-weather-places`, re-read from the start each boot). Every minute, the leader polls the places that are due, **one fetch per 0.1° cell** (forecast + air quality), publishes a `WeatherReading` per place to `weather.readings`, and turns extremes into GeoEvents (`source: open-meteo`, category `weather`/`airQuality`, `details.placeId`, id `open-meteo:{placeId}:{kind}:{day}`).
+- event-service stores readings in the **time-series** collection `weather_readings` (group `weather-store`).
+- Extremes flow to alert-service like any event; `matchEvent` only lets weather/AQ events alert their own place.
+- **Privacy:** these events reveal where a user's place is, so event-service keeps `source: open-meteo` out of `GET /events`, `/events/near`, the Redis map views and `live:global`. `GET /events/:id` and `GET /weather/:placeId` answer only the place's owner (checked by asking places-service `GET /internal/places`, cached 60 s).
+- Testing: `WEATHER_THRESHOLDS` lowers the thresholds; `POST /internal/weather/poll` (internal token, leader only) polls every place now.
 
 ### How alert-service rebuilds its places list (F7)
 
@@ -192,15 +203,15 @@ MongoDB runs on host port **27018**, with one database per service.
 earth-pulse/
   package.json · tsconfig.base.json · tsconfig.json · vitest.config.ts · docker-compose.yml · .env.example
   infra/kafka/create-topics.sh
-  packages/common/src/       config · logger · redis · mongo · geo · events/ · kafka/ · http/ · auth/jwt · sources/{usgs,eonet} (normalizers, F4/F5)
+  packages/common/src/       config · logger · redis · mongo · geo · events/ · kafka/ · http/ · auth/jwt · sources/{usgs,eonet,openmeteo} (F4/F5/F8)
   packages/common/test/      unit tests (Vitest)
   services/_template/        F0 learning example (port 4099)
   services/auth-service/     src/{index,app,users,token-store}.ts + test/
   services/gateway/          src/{index,app,policy,middleware,live}.ts + test/
-  services/ingest-service/   src/{index,poller,eonet-poller,leader,health}.ts + test/ (USGS every 60 s, EONET every 10 min)
+  services/ingest-service/   src/{index,poller,eonet-poller,weather-poller,leader,health}.ts + test/ (USGS 60 s, EONET 10 min, weather per place 30 min)
   services/places-service/   src/{index,model,logic,events}.ts + test/ (F6)
   services/alert-service/   src/{index,model,rules,alerter,places-index}.ts + test/ (F7)
-  services/event-service/    src/{index,model,logic,store,views}.ts + test/ (replays: 24 h expireAt TTL, kept out of Redis views)
+  services/event-service/    src/{index,model,logic,store,views,weather}.ts + test/ (replays: 24 h expireAt TTL, kept out of Redis views)
   tools/replayer/            src/{index,plan,scenarios}.ts + test/ (F4)
   apps/web/                  src/{main.tsx, auth/, live/, theme/, layout/, pages/, components/, lib/, earth/} + test/
                              earth/ = the Live Earth globe: EarthGlobe, dayNightMaterial, sun, style, categories, data, useQuakes, lists, sheet

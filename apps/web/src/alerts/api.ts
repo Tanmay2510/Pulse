@@ -49,6 +49,7 @@ export const ALERT_KEYS = {
 
 /** "M5.2 quake 120 km NE of Pune" (same wording as the server). */
 export function alertTitle(alert: Pick<Alert, "event" | "distanceKm" | "bearing" | "placeName">): string {
+  if (alert.event.category === "weather" || alert.event.category === "airQuality") return alert.event.title; // measured AT the place
   const where = `${Math.round(alert.distanceKm)} km ${alert.bearing} of ${alert.placeName}`;
   if (alert.event.category === "earthquakes") {
     const m = alert.event.magnitude === undefined ? "M?" : `M${alert.event.magnitude.toFixed(1)}`;

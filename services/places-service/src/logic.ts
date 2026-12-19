@@ -9,7 +9,7 @@ import { PLACE_LABELS, type PlaceDoc } from "./model";
 export const MAX_PLACES_PER_USER = 20;
 
 /** The hazards a new place watches unless the user picks others. */
-export const DEFAULT_CATEGORIES = ["earthquakes", "wildfires", "severeStorms", "volcanoes", "floods"];
+export const DEFAULT_CATEGORIES = ["earthquakes", "weather", "airQuality", "wildfires", "severeStorms", "volcanoes", "floods"];
 
 /** The fields of a place and their limits (no defaults, so it can also check partial edits). */
 const placeFields = z.object({

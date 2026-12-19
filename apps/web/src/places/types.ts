@@ -43,9 +43,11 @@ export const LABELS: Array<{ value: PlaceLabel; text: string }> = [
   { value: "other", text: "Other" },
 ];
 
-/** Hazards a place can watch (weather and air quality join in F8). */
+/** Hazards a place can watch. "weather" and "airQuality" (F8) are extremes measured AT the place. */
 export const WATCHABLE_CATEGORIES = [
   "earthquakes",
+  "weather",
+  "airQuality",
   "wildfires",
   "severeStorms",
   "volcanoes",
@@ -59,7 +61,7 @@ export const DEFAULT_PLACE: Omit<PlaceInput, "name" | "lat" | "lon"> = {
   label: "other",
   radiusKm: 300,
   minMagnitude: 4.5,
-  categories: ["earthquakes", "wildfires", "severeStorms", "volcanoes", "floods"],
+  categories: ["earthquakes", "weather", "airQuality", "wildfires", "severeStorms", "volcanoes", "floods"],
 };
 
 export const MAX_PLACES = 20;

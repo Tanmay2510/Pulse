@@ -21,6 +21,7 @@ Earth Pulse streams real earthquakes, wildfires, storms, volcanoes, floods, weat
 - **F5 (NASA natural events):** wildfires, storms (with their paths), volcanoes and icebergs from NASA EONET on the globe, with filter chips.
 - **F6 (My Places):** save places to watch (search or pick on the globe), each with its own radius, quake size and hazards; edit, delete and undo feel instant.
 - **F7 (Alerts):** when an event happens near one of your places, you get a live toast, a bell notification and an arc on the globe, with no duplicates.
+- **F8 (Weather and air quality):** live weather and air quality for each place, 48-hour charts, and alerts on extreme wind, heat, cold, rain or bad air.
 
 ## What it's built with
 

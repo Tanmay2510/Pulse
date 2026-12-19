@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Suspense, lazy, useState } from "react";
 import { Link } from "react-router";
 import { BellRing, ChevronDown, LoaderCircle, Locate, MapPin, Pencil, Trash2 } from "lucide-react";
 import { alertTitle, usePlaceAlerts } from "../alerts/api";
@@ -8,6 +8,10 @@ import { categoryStyle } from "../earth/categories";
 import { formatLatLon } from "./geo";
 import { isDraftId } from "./list";
 import { LABELS, type Place } from "./types";
+import { aqiLevel, useWeather, weatherLabel } from "./weather";
+
+// Charting code is big, so it's only loaded when a card shows weather.
+const WeatherCharts = lazy(() => import("./WeatherCharts"));
 
 /** One watched place: what, where, how far, and its actions. */
 export function PlaceCard({
@@ -69,6 +73,7 @@ export function PlaceCard({
           </ul>
         </div>
       </div>
+      {!saving && <PlaceWeather placeId={place.id} />}
       {!saving && (
         <div className="mt-3">
           <button
@@ -97,6 +102,36 @@ export function PlaceCard({
         )}
       </div>
     </article>
+  );
+}
+
+/** Current conditions + 48-hour sparklines (F8). */
+function PlaceWeather({ placeId }: { placeId: string }) {
+  const weather = useWeather(placeId);
+  if (weather.isPending) return <div className="mt-3 h-20 animate-pulse rounded-lg bg-surface-2/60 motion-reduce:animate-none" aria-busy="true" aria-label="Loading weather" />;
+  if (weather.isError) return <p className="mt-3 text-sm text-muted">Weather isn't available right now.</p>;
+  const readings = weather.data;
+  const now = readings.at(-1);
+  if (!now) return <p className="mt-3 text-sm text-muted">The first weather reading arrives within a minute or two.</p>;
+  const aqi = aqiLevel(now.usAqi);
+  return (
+    <section aria-label="Weather and air quality" className="mt-3 space-y-2">
+      <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+        <span className="font-semibold">{now.temperatureC.toFixed(1)} °C</span>
+        <span className="text-muted">{weatherLabel(now.weatherCode)}</span>
+        <span className="text-muted">· gusts {Math.round(now.gustKmh)} km/h</span>
+        {now.usAqi !== null && (
+          <span className="inline-flex items-center gap-1 rounded-full bg-surface-2 px-2 py-0.5 text-xs font-medium">
+            <span className="size-2 rounded-full" style={{ backgroundColor: aqi.color }} aria-hidden />
+            AQI {Math.round(now.usAqi)} · {aqi.label}
+          </span>
+        )}
+        <span className="text-xs text-muted/80">· {relativeTime(now.time)}</span>
+      </p>
+      <Suspense fallback={<div className="h-16 rounded-lg bg-surface-2/60" />}>
+        <WeatherCharts readings={readings} />
+      </Suspense>
+    </section>
   );
 }
 

@@ -102,8 +102,9 @@ const KIND: Record<string, string> = {
   airQuality: "Air quality warning",
 };
 
-/** "M5.2 quake 120 km NE of Pune" · "Wildfire 40 km SW of Home" */
+/** "M5.2 quake 120 km NE of Pune" · "Wildfire 40 km SW of Home" · weather: its own title ("Wind gusts of 82 km/h at Home") */
 export function alertTitle(alert: Pick<Alert, "event" | "distanceKm" | "bearing" | "placeName">): string {
+  if (PER_PLACE_CATEGORIES.has(alert.event.category)) return alert.event.title; // measured AT the place
   const where = `${Math.round(alert.distanceKm)} km ${alert.bearing} of ${alert.placeName}`;
   if (alert.event.category === "earthquakes") {
     const m = alert.event.magnitude === undefined ? "M?" : `M${alert.event.magnitude.toFixed(1)}`;

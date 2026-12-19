@@ -5,6 +5,7 @@ import type { HealthStore } from "./poller";
 export const SOURCES: Record<string, { cadenceSeconds: number }> = {
   usgs: { cadenceSeconds: 60 },
   eonet: { cadenceSeconds: 600 },
+  "open-meteo": { cadenceSeconds: 1800 },
 };
 
 export const sourceKey = (name: string) => `source:${name}`;

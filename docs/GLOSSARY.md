@@ -308,6 +308,9 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 
 **Port mapping** [F0]: connecting a door on your computer to a door inside a container, written `"27018:27017"` (your 27018 → the container's 27017).
 
+**Private event** [F8]: an event that belongs to one person's place, so it's stored and alerted like any other but never shown publicly.
+*In Earth Pulse:* extreme weather measured at your place (it would reveal where your place is).
+
 **Protected route** [F1]: a page that needs you to be logged in. If you aren't, you're sent to the login page and brought back afterwards.
 *In Earth Pulse:* My Places, Briefings and Ask.
 
@@ -377,6 +380,9 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 
 **Severity** [F2]: our 5-level scale: info, minor, moderate, severe, extreme.
 
+**Sparkline** [F8]: a tiny line chart with no axes, just showing the shape of a trend (going up, down, wavy). Hover for exact values.
+*In Earth Pulse:* the 48-hour temperature, gust and air-quality lines on each place card.
+
 **Stacking context (z-index)** [F5]: how a web page decides what's drawn on top. Things with a higher `z-index` cover lower ones, but only within the same "stack". `isolation: isolate` makes an element its own stack, so nothing inside it can rise above things outside it.
 *In Earth Pulse:* the globe is isolated, so its markers stay under the list panel.
 
@@ -395,6 +401,9 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 
 ## T
 
+**Threshold** [F8]: the line where a value starts to count, e.g. gusts of 75 km/h or more are "extreme".
+*In Earth Pulse:* weather thresholds can be lowered for tests with WEATHER_THRESHOLDS.
+
 **Time shifting** [F4]: moving old timestamps to "now" while keeping the gaps between them (divided by a speed).
 *In Earth Pulse:* at `--speed 600`, an aftershock 1 hour after the main shock arrives 6 seconds after it.
 
@@ -406,7 +415,7 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 
 **three.js** [F3]: a library for 3D graphics in the browser. react-globe.gl is built on it.
 
-**Time-series collection** [F8]: a MongoDB collection optimized for measurements over time (like weather readings).
+**Time-series collection** [F8]: a MongoDB collection optimized for measurements over time (like weather readings). It groups readings of the same thing (here: the same place) into "buckets" by time, so they take less space and "the last 48 hours of X" is fast. Old readings can expire automatically.
 
 **Toggle button** [F5]: a button that stays pressed or unpressed, like a light switch. Screen readers learn its state from `aria-pressed`.
 *In Earth Pulse:* the category filter chips.
@@ -438,6 +447,9 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 
 **Upsert** [F2]: "update if it exists, insert if it doesn't".
 
+**US AQI (Air Quality Index)** [F8]: one number from 0 to 500 for how clean the air is: 0–50 Good, 51–100 Moderate, 101–150 Unhealthy for sensitive groups, 151–200 Unhealthy, 201–300 Very unhealthy, 301+ Hazardous.
+*In Earth Pulse:* AQI 151 or more counts as an air-quality extreme and can alert you.
+
 ## V
 
 **Vector** [F11]: a list of numbers, e.g. `[0.12, -0.4, …]`. Two vectors can be compared to see how "close" they are (cosine similarity).
@@ -450,6 +462,9 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 ## W
 
 **WebSocket**: see *Socket.IO*.
+
+**WMO weather code** [F8]: an international number for the kind of weather (0 clear, 3 cloudy, 61 rain, 95 thunderstorm…), from the World Meteorological Organization.
+*In Earth Pulse:* turned into words like "Partly cloudy" on place cards.
 
 ## Z
 
