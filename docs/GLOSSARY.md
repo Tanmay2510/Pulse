@@ -216,14 +216,17 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 **Idempotency** [F0]: doing the same thing twice has the same effect as doing it once. Important because messages can arrive twice.
 *In Earth Pulse:* every Kafka message has an `eventId`, and we remember processed ids in Redis.
 
+**Idempotency key** [F10]: a unique id sent with a "create" request so that sending it twice creates only one thing. Like a cloakroom ticket: the same ticket always gets the same coat.
+*In Earth Pulse:* agent-service sends the approval's tool-call id as `requestId` when adding a place; places-service returns the existing place if it sees that id again.
+
 **Index (database)** [F2]: a lookup structure that makes searches fast, like the index at the back of a book.
 *In Earth Pulse:* the **2dsphere index** makes "events near this point" fast.
 
 **Internal endpoint** [F2, F4]: a URL meant only for our own services, not the public. It needs the secret `x-internal-token`, and the gateway has no route to it.
 *In Earth Pulse:* `DELETE /internal/replays` removes replayed quakes.
 
-**Interrupt (LangGraph)** [F10]: pausing an agent mid-way to wait for a human, then resuming exactly where it stopped. Like a cashier calling the manager to approve a refund.
-*In Earth Pulse:* the agent pauses before adding a watched place until you click Approve or Deny.
+**Interrupt (LangGraph)** [F10]: pausing an agent mid-way to wait for a human, then resuming exactly where it stopped. Like a cashier calling the manager to approve a refund. In code: `interrupt(question)` inside a node; the state is already saved, so the wait costs nothing and survives restarts.
+*In Earth Pulse:* the agent pauses before adding a watched place until you click Approve or Deny (the briefing shows "Needs your OK").
 
 ## J
 
@@ -318,6 +321,9 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 
 ## P
 
+**Partial index** [F10]: an index that only includes documents matching a filter. A **unique** partial index enforces "no duplicates" only among those documents.
+*In Earth Pulse:* `{userId, requestId}` is unique only for places that *have* a `requestId` (`partialFilterExpression`). A *sparse* index would not work here: a compound sparse index still includes every document that has *any* of its fields.
+
 **Partition** [F2]: a topic is split into partitions (lanes) so the work can be shared out. We use 3 per topic.
 
 **Polling** [F2]: asking a source "anything new?" on a timer.
@@ -385,6 +391,9 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 **Room (Socket.IO)** [F1]: a named group of open connections that the server can message all at once.
 *In Earth Pulse:* `global` (everyone) and `user:{id}` (just your own tabs and devices).
 
+**Resume (LangGraph `Command`)** [F10]: continuing a paused (interrupted) graph with the human's answer: `new Command({ resume: value })`. The paused node runs again, and this time `interrupt()` returns `value`.
+*In Earth Pulse:* Approve / Deny resumes the briefing with `{ decision: "allow" }` or `{ decision: "deny" }`.
+
 **Responsive design** [F1]: one website that rearranges itself to fit phones, tablets and desktops.
 
 **REST** [F1]: a common style of API using URLs and HTTP methods: GET (read), POST (create), PATCH (update), DELETE.
@@ -393,6 +402,9 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 *In Earth Pulse:* every briefing must have source links, the distance, real history numbers, the weather, practical steps and the "not an official warning" note; the check step grades the draft against it.
 
 ## S
+
+**Safety net (agent)** [F9, F10]: plain code that does what a small AI model was supposed to do but forgot (fetch a fact, make a suggestion), so the result doesn't depend on the model's luck.
+*In Earth Pulse:* `gather` fetches missing facts (F9) and makes the aftershock-zone suggestion if the model didn't (F10).
 
 **Schema** [F0]: a description of what shape data must have (fields, types, limits). We check data against schemas with **zod**.
 

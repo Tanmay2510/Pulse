@@ -72,10 +72,10 @@ async function main() {
     if (!canAddPlace(count)) throw conflict(`You can watch up to ${MAX_PLACES_PER_USER} places. Remove one first.`);
   }
 
-  async function createPlace(userId: string, body: unknown) {
+  async function createPlace(userId: string, body: unknown, requestId?: string) {
     const input = placeInputSchema.parse(body);
     await ensureRoom(userId);
-    const doc = await Place.create(inputToDoc(userId, input));
+    const doc = await Place.create({ ...inputToDoc(userId, input), ...(requestId ? { requestId } : {}) });
     const place = toPlace(doc.toObject());
     // Save first, then announce. If Kafka were down, the request fails and the change is announced
     // with the next edit. (A production system would use an "outbox" to make this airtight.)
@@ -181,9 +181,21 @@ async function main() {
       });
 
       // Used by the AI agent after a human approves "watch this area" (F10).
+      // `requestId` (the approval's tool call id) makes it IDEMPOTENT: if the agent asks again with
+      // the same id (say, after a crash), it gets the place it already made instead of a second one.
       app.post("/internal/places", async (req, res) => {
-        const { userId, ...rest } = z.object({ userId: z.string().min(1).max(100) }).loose().parse(req.body);
-        res.status(201).json({ place: await createPlace(userId, rest) });
+        const { userId, requestId, ...rest } = z
+          .object({ userId: z.string().min(1).max(100), requestId: z.string().min(1).max(200).optional() })
+          .loose()
+          .parse(req.body);
+        if (requestId) {
+          const existing = await Place.findOne({ userId, requestId }).lean();
+          if (existing) {
+            res.status(200).json({ place: toPlace(existing), alreadyExisted: true });
+            return;
+          }
+        }
+        res.status(201).json({ place: await createPlace(userId, rest, requestId) });
       });
     },
   });

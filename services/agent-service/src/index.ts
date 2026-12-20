@@ -4,6 +4,10 @@
  * on a FREE local model through Ollama) to investigate with tools and write a plain-language risk
  * briefing. Progress is pushed live; every step is checkpointed in MongoDB so a crash resumes.
  *
+ * F10: the agent may SUGGEST adding a watched place, but a human must approve it first. The graph
+ * pauses (LangGraph interrupt), the person clicks Approve or Deny (POST /approvals/:toolCallId), and
+ * the graph resumes with their answer.
+ *
  * Off unless AGENT_ENABLED=true: then nothing here calls any AI model.
  */
 import { MongoDBSaver } from "@langchain/langgraph-checkpoint-mongodb";
@@ -45,7 +49,7 @@ import {
   summaryLine,
   worse,
 } from "./briefings";
-import { createRunner } from "./runner";
+import { aiOff, createRunner } from "./runner";
 import { realToolDeps } from "./deps";
 
 const SERVICE = "agent-service";
@@ -65,6 +69,7 @@ const config = loadConfig({
   BRIEFING_DELAY_SECONDS: z.coerce.number().int().min(0).max(600).default(60),
   EVENT_URL: z.url().default("http://localhost:4004"),
   PLACES_URL: z.url().default("http://localhost:4003"),
+  ALERT_URL: z.url().default("http://localhost:4005"),
 });
 const logger = createLogger(SERVICE, config.LOG_LEVEL);
 
@@ -91,10 +96,10 @@ async function main() {
       signal: AbortSignal.timeout(5000),
     });
     if (!res.ok) throw new Error(`places-service answered HTTP ${res.status}`);
-    const place = ((await res.json()) as { places: Array<{ id: string; name: string; lat: number; lon: number; radiusKm: number }> }).places.find(
-      (p) => p.id === placeId,
-    );
-    return place ? { id: place.id, name: place.name, lat: place.lat, lon: place.lon, radiusKm: place.radiusKm } : null;
+    const places = ((await res.json()) as { places: Array<{ id: string; name: string; lat: number; lon: number; radiusKm: number }> }).places;
+    const place = places.find((p) => p.id === placeId);
+    const watched = places.map((p) => ({ lat: p.lat, lon: p.lon, radiusKm: p.radiusKm })); // F10: don't suggest what's already watched
+    return place ? { id: place.id, name: place.name, lat: place.lat, lon: place.lon, radiusKm: place.radiusKm, watched } : null;
   }
 
   const runner = config.AGENT_ENABLED
@@ -119,6 +124,16 @@ async function main() {
               ...(doc.report ? { summary: summaryLine(doc.report) } : {}),
             }),
           }),
+        // F10: the bell menu lives in alert-service, so we ask it (internal REST) to add the entry.
+        notify: async (userId, notification) => {
+          const res = await fetch(`${config.ALERT_URL}/internal/notifications`, {
+            method: "POST",
+            headers: { "content-type": "application/json", "x-internal-token": config.INTERNAL_TOKEN },
+            body: JSON.stringify({ userId, ...notification }),
+            signal: AbortSignal.timeout(5000),
+          });
+          if (!res.ok) throw new Error(`alert-service answered HTTP ${res.status}`);
+        },
         logger,
         maxTokens: config.AGENT_RUN_MAX_TOKENS,
         timeoutMs: config.AGENT_RUN_TIMEOUT_MINUTES * 60_000,
@@ -250,6 +265,14 @@ async function main() {
         const doc = await Briefing.findOneAndUpdate({ _id: id, userId: req.userId! }, { $set: { read: true } }, { returnDocument: "after", lean: true });
         if (!doc) throw notFound("No briefing with that id");
         res.json({ briefing: briefingToApi(doc) });
+      });
+
+      // F10: the person's answer to "may I add this place?". Resumes the paused graph.
+      app.post("/approvals/:toolCallId", async (req, res) => {
+        const toolCallId = z.string().min(1).max(200).parse(req.params.toolCallId);
+        const { decision } = z.object({ decision: z.enum(["allow", "deny"]) }).strict().parse(req.body);
+        if (!runner) throw aiOff();
+        res.json({ approval: await runner.decide(req.userId!, toolCallId, decision) });
       });
     },
   });

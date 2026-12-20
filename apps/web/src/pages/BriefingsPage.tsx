@@ -1,16 +1,18 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import Markdown from "react-markdown";
-import { Bot, CheckCircle2, ChevronDown, CircleAlert, CircleSlash, FileText, LoaderCircle, RefreshCw } from "lucide-react";
+import { Bot, CheckCircle2, ChevronDown, CircleAlert, CircleSlash, FileText, Hand, LoaderCircle, RefreshCw } from "lucide-react";
 import { cn } from "../lib/cn";
 import { relativeTime } from "../earth/format";
 import { SEVERITY_STYLE } from "../earth/style";
 import { usePlaces } from "../places/api";
 import { useBriefings, useBriefingsLive, useMarkBriefingRead, type Briefing, type BriefingFilters } from "../briefings/api";
+import { ApprovalCard } from "../briefings/ApprovalCard";
 
 const STATUS: Record<Briefing["status"], { label: string; className: string }> = {
   queued: { label: "Waiting", className: "bg-slate-500/15 text-muted" },
   running: { label: "Writing…", className: "bg-sky-500/15 text-sky-700 dark:text-sky-300" },
+  waiting: { label: "Needs your OK", className: "bg-amber-500/20 text-amber-800 dark:text-amber-300" },
   done: { label: "Ready", className: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" },
   failed: { label: "Failed", className: "bg-red-500/15 text-red-700 dark:text-red-300" },
   skipped: { label: "Skipped", className: "bg-slate-500/15 text-muted" },
@@ -129,7 +131,9 @@ function BriefingCard({ briefing: b, startOpen, onOpened }: { briefing: Briefing
   const ref = useRef<HTMLElement>(null);
   const status = STATUS[b.status];
   const severity = SEVERITY_STYLE[b.severity] ?? SEVERITY_STYLE.moderate!;
-  const working = b.status === "queued" || b.status === "running";
+  const working = b.status === "queued" || b.status === "running" || b.status === "waiting";
+  const pending = (b.approvals ?? []).filter((a) => a.status === "pending");
+  const answered = (b.approvals ?? []).filter((a) => a.status !== "pending");
 
   useEffect(() => {
     if (startOpen) {
@@ -160,6 +164,7 @@ function BriefingCard({ briefing: b, startOpen, onOpened }: { briefing: Briefing
             </h2>
             <span className={cn("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium", status.className)}>
               {b.status === "running" && <LoaderCircle size={12} className="animate-spin motion-reduce:animate-none" aria-hidden />}
+              {b.status === "waiting" && <Hand size={12} aria-hidden />}
               {b.status === "done" && <CheckCircle2 size={12} aria-hidden />}
               {b.status === "failed" && <CircleAlert size={12} aria-hidden />}
               {b.status === "skipped" && <CircleSlash size={12} aria-hidden />}
@@ -184,6 +189,14 @@ function BriefingCard({ briefing: b, startOpen, onOpened }: { briefing: Briefing
           ))}
         </ol>
       )}
+
+      {/* F10: questions first (they need you), then answers already given. */}
+      {pending.map((a) => (
+        <ApprovalCard key={a.toolCallId} approval={a} />
+      ))}
+      {answered.map((a) => (
+        <ApprovalCard key={a.toolCallId} approval={a} />
+      ))}
 
       {b.status === "failed" && <p className="mt-3 text-sm text-danger">Couldn't finish: {b.error}</p>}
       {b.status === "skipped" && <p className="mt-3 text-sm text-muted">{b.error ?? "Skipped."}</p>}

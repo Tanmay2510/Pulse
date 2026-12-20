@@ -60,7 +60,7 @@ Every shape the parts of Earth Pulse exchange: REST endpoints, live socket event
 | POST | `/api/places/:id/restore` | 🔒 | → `{place}` (undo; republishes the place; `409` if you're already at 20) |
 | GET | `/api/geocode` | 🔒 | `q` (2–100 chars) → `{results: [{name, label, country, countryCode, lat, lon, population}], cached}` (up to 6; `label` like "Tokyo, Japan"; cached 24 h; rate limit 30/min per user) |
 | GET | `/internal/places` | 🛠 | `userId` → `{places}` |
-| POST | `/internal/places` | 🛠 | `{userId, ...PlaceInput}` → `{place}` (used by the agent after approval, F10) |
+| POST | `/internal/places` | 🛠 | `{userId, requestId?, ...PlaceInput}` → `201 {place}` (used by the agent after approval, F10). `requestId` = idempotency key: if a place with that `requestId` exists, → `200 {place, alreadyExisted: true}` |
 
 `PlaceInput = { name (1–60), label: "home"|"family"|"trip"|"other", lat, lon, radiusKm (10–1000), minMagnitude (2.5–8.0), categories: string[] (≥1) }`
 
@@ -75,6 +75,7 @@ Every shape the parts of Earth Pulse exchange: REST endpoints, live socket event
 | GET | `/api/notifications/unread-count` | 🔒 | → `{count}` |
 | POST | `/api/notifications/:id/read` | 🔒 | → `{notification}` |
 | POST | `/api/notifications/read-all` | 🔒 | → `{updated}` |
+| POST | `/internal/notifications` | 🛠 | `{userId, kind: "approval"\|"briefing", title, body?, link?}` → `201 {notification}`; also pushes `notification:new` (used by agent-service, F10) |
 
 ### Briefings, approvals and chat (agent-service, F9–F11)
 
@@ -83,7 +84,7 @@ Every shape the parts of Earth Pulse exchange: REST endpoints, live socket event
 | GET | `/api/briefings` | 🔒 | `placeId?, severity?, unread?, limit≤50, before?` → `{briefings: Briefing[], aiEnabled}` (newest first; `aiEnabled` false when `AGENT_ENABLED` is off) |
 | GET | `/api/briefings/:id` | 🔒 | → `{briefing}` |
 | POST | `/api/briefings/:id/read` | 🔒 | → `{briefing}` |
-| POST | `/api/approvals/:toolCallId` | 🔒 | `{decision: "allow"\|"deny"}` → `{approval}` (F10) |
+| POST | `/api/approvals/:toolCallId` | 🔒 | `{decision: "allow"\|"deny"}` → `{approval}` (F10; resumes the paused graph, the place is added before it answers). 404 unknown id (or not yours), 409 already answered, 503 `AI_OFF` when `AGENT_ENABLED` is off |
 | POST | `/api/chats` | 🔒 | `{title?}` → `{chat}` (F11) |
 | GET | `/api/chats` | 🔒 | → `{chats: ChatSummary[]}` |
 | GET | `/api/chats/:id` | 🔒 | → `{chat}` (with messages) |
@@ -110,11 +111,11 @@ Connect to `/socket.io` with `auth: { token: accessToken }`, or without a token 
 | `notice` | global or user | `{message}` (shown as a toast, max 300 chars) | anyone publishing to `live:*`, e.g. `redis-cli` | F1 |
 | `event:upserted` | global | `GeoEventDoc` | event-service | F2 |
 | `alert:created` | user | `Alert` | alert-service | F7 |
-| `notification:new` | user | `Notification` | alert-service, agent-service | F7 |
+| `notification:new` | user | `Notification` | alert-service (also for agent-service's approval requests, via `POST /internal/notifications`) | F7 |
 | `briefing:progress` | user | `{briefingId, status, label, at}` | agent-service | F9 |
 | `briefing:ready` | user | `{briefingId, placeId, status}` | alert-service (after `briefings.ready`) | F9 |
 | `approval:requested` | user | `{approvalId, toolCallId, briefingId?, chatId?, name, input, description}` | agent-service | F10 |
-| `approval:resolved` | user | `{toolCallId, decision, result?}` | agent-service | F10 |
+| `approval:resolved` | user | `{toolCallId, briefingId, decision, result, placeId?}` | agent-service | F10 |
 | `chat:message` | user | `{chatId, messageId, role: "assistant", text, done}` | agent-service | F11 |
 | `chat:progress` | user | `{chatId, label}` | agent-service | F11 |
 
@@ -209,11 +210,19 @@ type Briefing = { id: string; userId: string; placeId: string; placeName: string
   alertIds: string[]; eventIds: string[];
   alerts: Array<{ title; category; severity; magnitude?; magnitudeUnit?; distanceKm; bearing; time; url?; eventId }>; // short copies (≤ 25)
   severity: Severity;                     // the worst alert's severity (for filters)
-  status: "queued" | "running" | "done" | "failed" | "skipped";
+  status: "queued" | "running" | "waiting" | "done" | "failed" | "skipped"; // waiting = paused for an approval (F10)
   progress: Array<{ at: string; label: string }>; report: string | null; // markdown, always ends with the disclaimer
   usage: { inputTokens: number; outputTokens: number }; model: string; // e.g. "ollama:qwen2.5:3b"
-  approvals?: Array<{ toolCallId: string; name: string; input: unknown; status: "pending" | "allowed" | "denied" }>; // F10
+  approvals: Approval[]; // F10: questions the agent asked (pending first in the UI)
   read: boolean; createdAt: string; completedAt: string | null; error: string | null };
+```
+
+```ts
+type Approval = { toolCallId: string; name: "add_watched_place";
+  input: { name: string; lat: number; lon: number; radius_km: number };
+  description: string;                    // exactly what Approve will do, in plain words
+  status: "pending" | "allowed" | "denied"; result: string | null; placeId: string | null;
+  createdAt: string; decidedAt: string | null };
 ```
 
 ### 4.4 Severity rules (shared, pure functions in `packages/common`)

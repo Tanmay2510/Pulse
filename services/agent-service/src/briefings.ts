@@ -1,12 +1,31 @@
 import { Schema, type Connection, type Model, type Types } from "mongoose";
 import { atLeast, type Alert, type Severity } from "@earth-pulse/common";
 import type { AlertSnapshot } from "./agent/graph";
+import type { AddPlaceInput } from "./agent/approvals";
 
 /**
  * Briefings (collection `briefings` in database `ep_agent`), and the rules for starting one.
  */
 
-export type BriefingStatus = "queued" | "running" | "done" | "failed" | "skipped";
+/** "waiting" (F10): paused at an approval question; the worker leaves it alone until the person answers. */
+export type BriefingStatus = "queued" | "running" | "waiting" | "done" | "failed" | "skipped";
+export const BRIEFING_STATUSES: BriefingStatus[] = ["queued", "running", "waiting", "done", "failed", "skipped"];
+
+/** One question the agent asked the person (F10). The paused graph itself lives in the checkpoint. */
+export interface ApprovalDoc {
+  toolCallId: string;
+  name: "add_watched_place";
+  input: AddPlaceInput;
+  description: string;
+  status: "pending" | "allowed" | "denied";
+  /** What happened after the answer (e.g. "Added to My Places"). */
+  result: string | null;
+  placeId: string | null;
+  createdAt: Date;
+  decidedAt: Date | null;
+  /** When the answer was fed back into the graph. Decided but not resolved = still to do (crash-safe). */
+  resolvedAt: Date | null;
+}
 
 export interface BriefingDoc {
   _id: Types.ObjectId;
@@ -32,7 +51,24 @@ export interface BriefingDoc {
   createdAt: Date;
   completedAt: Date | null;
   error: string | null;
+  approvals: ApprovalDoc[];
 }
+
+const approvalSchema = new Schema<ApprovalDoc>(
+  {
+    toolCallId: { type: String, required: true },
+    name: { type: String, required: true },
+    input: { type: Schema.Types.Mixed, required: true },
+    description: { type: String, required: true },
+    status: { type: String, enum: ["pending", "allowed", "denied"], required: true },
+    result: { type: String, default: null },
+    placeId: { type: String, default: null },
+    createdAt: { type: Date, required: true },
+    decidedAt: { type: Date, default: null },
+    resolvedAt: { type: Date, default: null },
+  },
+  { _id: false },
+);
 
 const briefingSchema = new Schema<BriefingDoc>(
   {
@@ -43,7 +79,7 @@ const briefingSchema = new Schema<BriefingDoc>(
     eventIds: { type: [String], default: [] },
     alerts: { type: Schema.Types.Mixed, default: () => [] }, // short alert copies (an array)
     severity: { type: String, required: true },
-    status: { type: String, enum: ["queued", "running", "done", "failed", "skipped"], required: true },
+    status: { type: String, enum: BRIEFING_STATUSES, required: true },
     progress: [{ _id: false, at: Date, label: String }],
     report: { type: String, default: null },
     threadId: { type: String, required: true },
@@ -54,11 +90,13 @@ const briefingSchema = new Schema<BriefingDoc>(
     createdAt: { type: Date, required: true },
     completedAt: { type: Date, default: null },
     error: { type: String, default: null },
+    approvals: { type: [approvalSchema], default: [] },
   },
   { versionKey: false },
 );
 briefingSchema.index({ userId: 1, createdAt: -1 });
 briefingSchema.index({ status: 1, runAfter: 1 }); // "what should the worker do next?"
+briefingSchema.index({ "approvals.toolCallId": 1 }); // "which briefing is this approval on?" (F10)
 
 export async function briefingModel(connection: Connection): Promise<Model<BriefingDoc>> {
   const Briefing = connection.model<BriefingDoc>("Briefing", briefingSchema, "briefings");
@@ -85,9 +123,25 @@ export function briefingToApi(doc: BriefingDoc) {
     createdAt: doc.createdAt.toISOString(),
     completedAt: doc.completedAt ? doc.completedAt.toISOString() : null,
     error: doc.error,
+    approvals: (doc.approvals ?? []).map(approvalToApi),
   };
 }
 export type ApiBriefing = ReturnType<typeof briefingToApi>;
+
+export function approvalToApi(a: ApprovalDoc) {
+  return {
+    toolCallId: a.toolCallId,
+    name: a.name,
+    input: a.input,
+    description: a.description,
+    status: a.status,
+    result: a.result,
+    placeId: a.placeId,
+    createdAt: new Date(a.createdAt).toISOString(),
+    decidedAt: a.decidedAt ? new Date(a.decidedAt).toISOString() : null,
+  };
+}
+export type ApiApproval = ReturnType<typeof approvalToApi>;
 
 // --- Starting a briefing: pure rules ------------------------------------------------------
 
@@ -112,6 +166,8 @@ export function snapshotOf(alert: Alert): AlertSnapshot {
     time: alert.event.time,
     ...(alert.event.url ? { url: alert.event.url } : {}),
     eventId: alert.eventId,
+    lat: alert.event.location.lat,
+    lon: alert.event.location.lon,
   };
 }
 

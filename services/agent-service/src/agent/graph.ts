@@ -1,20 +1,37 @@
-import { Annotation, END, MessagesAnnotation, START, StateGraph, type BaseCheckpointSaver } from "@langchain/langgraph";
+import { Annotation, END, MessagesAnnotation, START, StateGraph, interrupt, type BaseCheckpointSaver } from "@langchain/langgraph";
 import { ToolNode } from "@langchain/langgraph/prebuilt";
-import { AIMessage, HumanMessage, SystemMessage, type BaseMessage } from "@langchain/core/messages";
+import { AIMessage, HumanMessage, SystemMessage, ToolMessage, type BaseMessage } from "@langchain/core/messages";
+import { z } from "zod";
 import type { BaseChatModel } from "@langchain/core/language_models/chat_models";
 import { clip } from "./summaries";
 import { combineVerdicts, parseGraderReply, ruleCheck, type Verdict } from "./rubric";
 import { createTools, type ToolDeps } from "./tools";
+import {
+  ADD_PLACE,
+  MAX_APPROVALS_PER_RUN,
+  addPlaceSchema,
+  addWatchedPlaceTool,
+  alreadySuggested,
+  describeAddPlace,
+  outcomeText,
+  pendingApprovalCalls,
+  suggestionFor,
+  type ApprovalAnswer,
+  type ApprovalOutcome,
+  type ApprovalRequest,
+} from "./approvals";
 
 /**
  * THE BRIEFING AGENT, as a LangGraph graph (a flowchart the agent walks through):
  *
  *   START → research ⇄ tools → gather → write → check ──pass──► END
- *                                          ▲         │
- *                                          └──fail───┘ (at most one rewrite)
+ *              ▲  │              │  ▲   ▲         │
+ *              │  ▼              ▼  │   └──fail───┘ (at most one rewrite)
+ *            approval ◄──────────┘──┘  (F10: asks a human first, by pausing with interrupt())
  *
  *   research  the model reads the alerts and decides which tools to call (or that it's done)
- *   tools     we run the tools it asked for, and keep their answers as facts
+ *   tools     we run the READ-ONLY tools it asked for, and keep their answers as facts
+ *   approval  a tool that CHANGES something (add_watched_place) waits here for Approve / Deny
  *   gather    safety net for small models: fetch any essential fact it forgot (history, weather…)
  *   write     the model writes the briefing from the facts only
  *   check     rules + the model's own review against the rubric
@@ -36,6 +53,9 @@ export interface AlertSnapshot {
   time: string;
   url?: string;
   eventId: string;
+  /** Where the event is (F10: lets the agent suggest watching the epicentre). */
+  lat?: number;
+  lon?: number;
 }
 
 /** What one briefing is about. */
@@ -46,6 +66,8 @@ export interface BriefingTask {
   alerts: AlertSnapshot[];
   /** How many alerts there really were (can be more than the copies kept). */
   alertCount?: number;
+  /** F10: all the person's places (so we never suggest a zone they already watch). */
+  watched?: Array<{ lat: number; lon: number; radiusKm: number }>;
 }
 
 const replace = <T>(_old: T, next: T) => next;
@@ -61,6 +83,8 @@ export const BriefingState = Annotation.Root({
   draft: Annotation<string>({ reducer: replace, default: () => "" }),
   writes: Annotation<number>({ reducer: replace, default: () => 0 }),
   verdict: Annotation<Verdict | null>({ reducer: replace, default: () => null }),
+  /** F10: every approval the person answered in this run (allow or deny, and what happened). */
+  approvals: Annotation<ApprovalOutcome[]>({ reducer: (a, b) => [...a, ...b], default: () => [] }),
   /** Tokens read and written by the model, added up over every step. */
   usage: Annotation<{ input: number; output: number }>({
     reducer: (a, b) => ({ input: a.input + b.input, output: a.output + b.output }),
@@ -98,7 +122,11 @@ export function taskText(task: BriefingTask): string {
     return `${i + 1}. ${a.title}${size}, ${Math.round(a.distanceKm)} km ${a.bearing} of ${p.name}, ${a.time.slice(0, 16).replace("T", " ")} UTC, severity ${a.severity}${a.url ? `, ${a.url}` : ""}`;
   });
   const more = task.alerts.length > 8 ? `\n…and ${task.alerts.length - 8} smaller alerts.` : "";
-  return `Place: ${p.name} (lat ${p.lat}, lon ${p.lon}, watching ${p.radiusKm} km around).\n${key}\nAlerts, biggest first:\n${lines.join("\n")}${more}`;
+  const s = suggestionFor(task);
+  const suggest = s
+    ? `\nSUGGESTED ACTION: aftershocks may reach beyond ${p.name}'s circle. Call add_watched_place once with name "${s.name}", lat ${s.lat}, lon ${s.lon}, radius_km ${s.radius_km}.`
+    : "";
+  return `Place: ${p.name} (lat ${p.lat}, lon ${p.lon}, watching ${p.radiusKm} km around).\n${key}${suggest}\nAlerts, biggest first:\n${lines.join("\n")}${more}`;
 }
 
 const usageOf = (m: AIMessage) => ({ input: m.usage_metadata?.input_tokens ?? 0, output: m.usage_metadata?.output_tokens ?? 0 });
@@ -109,7 +137,10 @@ Gather the facts needed for a short risk briefing by calling tools:
 - historical_quakes (for quakes: how common are big quakes here?)
 - get_weather and get_air_quality (at the place)
 - search_events (other events nearby)
-Call each tool you need once, with the place's coordinates. When you have enough facts, reply with the single word DONE.`;
+Call each tool you need once, with the place's coordinates.
+If the task has a SUGGESTED ACTION, also call add_watched_place once with exactly those values. It only asks
+the user; nothing changes unless they approve. Accept their answer.
+When you have enough facts, reply with the single word DONE.`;
 
 /**
  * The facts part of the briefing, written by CODE from the alerts (always correct):
@@ -166,8 +197,8 @@ Reply with ONLY JSON: {"pass": true, "missing": []} if everything is supported, 
 export function buildBriefingGraph(options: { model: BaseChatModel; deps: ToolDeps; checkpointer?: BaseCheckpointSaver }) {
   const { model, deps } = options;
   const tools = createTools(deps);
-  const toolNode = new ToolNode(tools);
-  const modelWithTools = model.bindTools!(tools);
+  const toolNode = new ToolNode(tools); // read-only tools only: add_watched_place is NOT in here
+  const modelWithTools = model.bindTools!([...tools, addWatchedPlaceTool]); // …but the model may ask for it
 
   async function research(state: BriefingStateType) {
     const reply = (await modelWithTools.invoke([new SystemMessage(RESEARCH_PROMPT), ...state.messages])) as AIMessage;
@@ -175,7 +206,10 @@ export function buildBriefingGraph(options: { model: BaseChatModel; deps: ToolDe
   }
 
   async function runTools(state: BriefingStateType) {
-    const { messages } = (await toolNode.invoke({ messages: state.messages })) as { messages: BaseMessage[] };
+    // Run only the read-only calls; add_watched_place calls are left for the approval step.
+    const asked = (state.messages.at(-1) as AIMessage).tool_calls ?? [];
+    const readOnly = asked.filter((c) => c.name !== ADD_PLACE);
+    const { messages } = (await toolNode.invoke({ messages: [new AIMessage({ content: "", tool_calls: readOnly })] })) as { messages: BaseMessage[] };
     const names = messages.map((m) => (m as { name?: string }).name ?? "tool");
     return {
       messages,
@@ -183,6 +217,50 @@ export function buildBriefingGraph(options: { model: BaseChatModel; deps: ToolDe
       fetched: names,
       toolRounds: state.toolRounds + 1,
     };
+  }
+
+  /**
+   * F10: the human-in-the-loop step. Handles ONE add_watched_place call per visit.
+   *
+   * `interrupt()` stops the graph right here. LangGraph has already saved the state, so the run can
+   * wait for minutes or days (and survive restarts) using no computer power at all. When the person
+   * answers, the graph is resumed with `new Command({ resume: { decision } })`: this node runs again
+   * from the top, and this time `interrupt()` RETURNS their answer instead of stopping.
+   *
+   * Because the node re-runs on resume, nothing before `interrupt()` may change anything. And only one
+   * question per visit: with two, the first one's action would run again when the second is answered.
+   */
+  async function approval(state: BriefingStateType) {
+    const call = pendingApprovalCalls(state.messages)[0];
+    if (!call?.id) return {};
+    const answerAgent = (content: string, outcome?: ApprovalOutcome) => ({
+      messages: [new ToolMessage({ content, tool_call_id: call.id!, name: ADD_PLACE })],
+      ...(outcome ? { approvals: [outcome] } : {}),
+      toolRounds: state.toolRounds + 1, // counts toward the cap, so a model can't loop on it
+    });
+
+    const parsed = addPlaceSchema.safeParse(call.args);
+    if (!parsed.success) return answerAgent(`Error: invalid input for ${ADD_PLACE}: ${z.prettifyError(parsed.error)}`);
+    if (state.approvals.length >= MAX_APPROVALS_PER_RUN) {
+      return answerAgent("Not asked: only one suggestion per briefing, and it was already answered. Carry on without it.");
+    }
+
+    const input = parsed.data;
+    const request: ApprovalRequest = { toolCallId: call.id, name: ADD_PLACE, input, description: describeAddPlace(input) };
+    const answer = interrupt<ApprovalRequest, ApprovalAnswer>(request); // ⏸ pauses here until a human answers
+
+    if (answer?.decision !== "allow") {
+      const outcome: ApprovalOutcome = { toolCallId: call.id, input, decision: "deny" };
+      return answerAgent(outcomeText(outcome, input.name), outcome);
+    }
+    let outcome: ApprovalOutcome;
+    try {
+      const place = await deps.addWatchedPlace(input, call.id); // idempotent: safe if this node re-runs
+      outcome = { toolCallId: call.id, input, decision: "allow", placeId: place.id };
+    } catch (error) {
+      outcome = { toolCallId: call.id, input, decision: "allow", error: (error as Error).message.slice(0, 200) };
+    }
+    return answerAgent(outcomeText(outcome, input.name), outcome);
   }
 
   /** Small models often forget a tool. Fetch the essentials ourselves, so the briefing has real numbers. */
@@ -205,6 +283,14 @@ export function buildBriefingGraph(options: { model: BaseChatModel; deps: ToolDe
     }
     await want("get_weather", () => deps.getWeather(at));
     await want("get_air_quality", () => deps.getAirQuality(at));
+
+    // F10 safety net: a useful suggestion the model forgot to make. We make the same tool call it
+    // should have made, marked as ours (name "safety-net"), and the approval step asks the person.
+    const suggestion = suggestionFor(state.task);
+    if (suggestion && !alreadySuggested(state.messages)) {
+      const call = { name: ADD_PLACE, args: suggestion, id: `safety-net-${state.task.briefingId}`, type: "tool_call" as const };
+      return { facts, fetched, messages: [new AIMessage({ content: "", name: SAFETY_NET, tool_calls: [call] })] };
+    }
     return { facts, fetched };
   }
 
@@ -241,23 +327,47 @@ export function buildBriefingGraph(options: { model: BaseChatModel; deps: ToolDe
   const graph = new StateGraph(BriefingState)
     .addNode("research", research)
     .addNode("tools", runTools)
+    .addNode("approval", approval)
     .addNode("gather", gather)
     .addNode("write", write)
     .addNode("check", check)
     .addEdge(START, "research")
-    .addConditionalEdges("research", (state) => routeAfterResearch(state), ["tools", "gather"])
-    .addEdge("tools", "research")
-    .addEdge("gather", "write")
+    .addConditionalEdges("research", (state) => routeAfterResearch(state), ["tools", "approval", "gather"])
+    .addConditionalEdges("tools", (state) => routeAfterTools(state), ["approval", "research"])
+    .addConditionalEdges("approval", (state) => routeAfterApproval(state), ["approval", "research", "write"])
+    .addConditionalEdges("gather", (state) => (pendingApprovalCalls(state.messages).length > 0 ? "approval" : "write"), ["approval", "write"])
     .addEdge("write", "check")
     .addConditionalEdges("check", (state) => routeAfterCheck(state), ["write", END]);
 
   return graph.compile({ checkpointer: options.checkpointer });
 }
 
-/** Keep researching while the model asks for tools (up to the cap); otherwise move on. */
-export function routeAfterResearch(state: Pick<BriefingStateType, "messages" | "toolRounds">): "tools" | "gather" {
-  const last = state.messages.at(-1) as AIMessage | undefined;
-  return (last?.tool_calls?.length ?? 0) > 0 && state.toolRounds < MAX_TOOL_ROUNDS ? "tools" : "gather";
+/**
+ * Keep researching while the model asks for tools (up to the cap); otherwise move on.
+ * Read-only tools go to `tools`; a call that only suggests a change goes straight to `approval`.
+ */
+export function routeAfterResearch(state: Pick<BriefingStateType, "messages" | "toolRounds">): "tools" | "approval" | "gather" {
+  const calls = (state.messages.at(-1) as AIMessage | undefined)?.tool_calls ?? [];
+  if (calls.length === 0 || state.toolRounds >= MAX_TOOL_ROUNDS) return "gather";
+  return calls.some((c) => c.name !== ADD_PLACE) ? "tools" : "approval";
+}
+
+/** The name on a suggestion made by the safety net (in `gather`) rather than by the model. */
+export const SAFETY_NET = "safety-net";
+
+/**
+ * After an approval: another question pending? Ask it. Otherwise back to the model with the answer;
+ * but if the safety net made the suggestion, research is already over, so go on to writing.
+ */
+export function routeAfterApproval(state: Pick<BriefingStateType, "messages">): "approval" | "research" | "write" {
+  if (pendingApprovalCalls(state.messages).length > 0) return "approval";
+  const asker = [...state.messages].reverse().find((m) => m.getType() === "ai");
+  return asker?.name === SAFETY_NET ? "write" : "research";
+}
+
+/** After the read-only tools: any suggestion still unanswered? Ask about it next. */
+export function routeAfterTools(state: Pick<BriefingStateType, "messages">): "approval" | "research" {
+  return pendingApprovalCalls(state.messages).length > 0 ? "approval" : "research";
 }
 
 /** Done if the check passed, or after the one allowed rewrite. */
@@ -283,16 +393,23 @@ export function progressLabels(update: Record<string, unknown>): string[] {
     get_weather: "Checking the weather…",
     get_air_quality: "Checking air quality…",
     get_user_places: "Looking up your places…",
+    [ADD_PLACE]: "Suggesting a place to watch (it will ask you first)…",
   };
   for (const [node, value] of Object.entries(update)) {
-    const v = (value ?? {}) as { messages?: AIMessage[]; fetched?: string[]; verdict?: Verdict };
+    const v = (value ?? {}) as { messages?: AIMessage[]; fetched?: string[]; verdict?: Verdict; approvals?: ApprovalOutcome[] };
     if (node === "research") {
       const calls = v.messages?.at(-1)?.tool_calls ?? [];
       if (calls.length) labels.push(...calls.map((c) => TOOL_LABELS[c.name] ?? `Using ${c.name}…`));
       else labels.push("Done researching");
+    } else if (node === "approval") {
+      for (const o of v.approvals ?? []) {
+        labels.push(o.decision === "deny" ? "You declined the suggestion; carrying on" : o.error ? "Adding the place failed; carrying on" : "You approved: the place was added");
+      }
     } else if (node === "gather") {
       labels.push(...(v.fetched ?? []).map((n) => TOOL_LABELS[n] ?? `Using ${n}…`));
-      labels.push("Writing the briefing…");
+      // The safety net made a suggestion: the next step is the question, not the writing.
+      const suggests = (v.messages ?? []).some((m) => (m.tool_calls ?? []).some((c) => c.name === ADD_PLACE));
+      labels.push(suggests ? TOOL_LABELS[ADD_PLACE]! : "Writing the briefing…");
     } else if (node === "write") {
       const writes = (value as { writes?: number })?.writes ?? 1;
       labels.push(writes > 1 ? "Rewrote it with fixes; checking again…" : "Checking the briefing…");

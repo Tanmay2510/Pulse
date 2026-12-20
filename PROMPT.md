@@ -607,6 +607,8 @@ Each feature lists: **Goal · Depends on · Scope · Acceptance criteria · How 
 
 **What you'll learn:** why risky AI actions need human approval · LangGraph interrupts (pause, save, resume with the human's answer) · designing clear approval UI.
 
+**As built (2026-12-20):** add_watched_place is bound to the model but runs only in the `approval` node (one `interrupt()` per visit, at most one question per briefing, zod-checked). A paused briefing has status `waiting` and frees the worker. The answer resumes with `Command({ resume })` + `interruptAfter: ["approval"]`, so the place appears in ~3 s and the writing continues later. Code decides when a suggestion is useful (M6+ quake, 100 km aftershock zone reaching 25 km+ past the place's circle, not already covered by another place); the model is told the exact call and `gather` makes it as a safety net (the 3B model ignored it in real runs). Idempotent create via `requestId` (partial unique index). Bell entry via alert-service `POST /internal/notifications`.
+
 ---
 
 ### F11: Ask Earth Pulse (chat)

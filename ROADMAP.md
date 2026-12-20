@@ -16,12 +16,12 @@ We build **one feature at a time**. Each feature goes **Build → Test → Teach
 | F7 | Alerts and notifications | F2, F6 | ✅ | ✅ | ✅ [lesson](docs/learn/F7-alerts.md) |
 | F8 | Weather and air quality | F6, F7 | ✅ | ✅ | ✅ [lesson](docs/learn/F8-weather.md) |
 | F9 | AI risk briefings (LangGraph + LangChain agent, free local model) | F7 | ✅ | ✅ | ✅ [lesson](docs/learn/F9-ai-briefings.md) |
-| F10 | Human-in-the-loop approvals (LangGraph interrupts) | F9, F6 | ☐ | ☐ | ☐ |
+| F10 | Human-in-the-loop approvals (LangGraph interrupts) | F9, F6 | ✅ | ✅ | ✅ [lesson](docs/learn/F10-approvals.md) |
 | F11 | Ask Earth Pulse (chat + Hugging Face RAG) | F9 | ☐ | ☐ | ☐ |
 | F12 | Stats and timeline | F2, F3 | ☐ | ☐ | ☐ |
 | F13 | Production polish (Docker images, audit, docs) | F0–F12 | ☐ | ☐ | ☐ |
 
-Mark a box by replacing `☐` with `✅`. **Current status: F0–F9 done (2026-12-20). Next up is F10.**
+Mark a box by replacing `☐` with `✅`. **Current status: F0–F10 done (2026-12-20). Next up is F11.**
 
 ## How each feature gets built
 
@@ -214,3 +214,18 @@ Add a dated line whenever something changes from the plan.
     - AI off: an alert arrived, no briefing was created, `aiEnabled: false` shown.
     - Real runs on the local model: Noto replay + Wajima (150 km) → **39 alerts, exactly 1 briefing**; the model chose 4 tools itself; **agent-service restarted mid-write and resumed** ("Resuming where it stopped…") without re-running tools; done in ~10 min (9.6k tokens in, 1.1k out). Two more places (Anamizu, Suzu) → one briefing each; 119 alerts linked; 3 "briefing ready" notifications; "Read the AI briefing" on Live Earth; phone 375 fits. All test data deleted.
   - Known limits: a small local model is slow (9–10 min) and the fact-check sometimes flags things for you to double-check; the report always says it can make mistakes and ends with the disclaimer. The AI is off by default (`AGENT_ENABLED=false`).
+- 2026-12-20 (**F10 built**):
+  - New: the `add_watched_place` tool (the model sees it, but only the new **`approval` node** runs it, after `interrupt()`), briefing status **`waiting`** ("Needs your OK"), `approvals[]` on briefings, `POST /api/approvals/:toolCallId` (resumes with `Command({ resume })` + `interruptAfter: ["approval"]`), live `approval:requested` / `approval:resolved`, an Approve / Deny card and an app-wide toast. alert-service gained `POST /internal/notifications` (the bell entry); places-service's `POST /internal/places` gained a `requestId` idempotency key. The finished report gets a code-written "Suggested action" section.
+  - Changes from the plan, learned from the real runs:
+    - **Code decides when a suggestion is useful** (M6+ quake whose 100 km aftershock zone reaches 25 km+ outside the place's circle, not already covered by one of the person's places), and the model is told the exact call. **Qwen 2.5 3B ignored the suggestion in both real runs**, even when told exactly what to call, so `gather` makes it as a **safety net** (logged as `suggestedBy: "safety net"`). The approval mechanism is the same either way.
+    - One question per briefing (`MAX_APPROVALS_PER_RUN = 1`), one `interrupt()` per node visit (the node re-runs on resume, so a second question would repeat the first one's action).
+    - Resuming only the approval step (`interruptAfter`) makes the place appear in ~3 s instead of waiting for the slow writing; the briefing then goes back to `queued`.
+  - Bugs found while running it for real, and fixed:
+    - The first `{userId, requestId}` unique index was **sparse**, and a user's second ordinary place failed with a 500 (a compound sparse index still indexes every document that has `userId`). Fixed with a **partial** index; the bad index (only ever on this machine, minutes old) was dropped by hand.
+    - The first suggestion rule asked the new "Aftershocks" place to add itself (its centre was 0.5 km from the quake) and asked Anamizu for a zone already approved. Fixed with the 25 km margin and the "already watched" check (with tests).
+    - Progress said "Writing the briefing…" just before "Waiting for your approval…"; the result line repeated "approved". Both fixed.
+  - Tested:
+    - 276 Vitest tests green (18 new: pause at `interrupt()` with nothing added, deny never calls places-service, allow calls it **exactly once** with the idempotency key, a rebuilt graph on the same checkpoints still has the question, `interruptAfter`, one question per run, mixed read + approval calls, bad input, safety net, the suggestion rule), type check clean.
+    - Real runs (Noto replay, local model): Wajima 150 km → no suggestion (correct, already covered). Wajima 100 km → paused with "Aftershocks: Noto Peninsula, 100 km around 37.49° N, 137.27° E"; bell notification "The AI analyst asks for your OK"; places unchanged. **agent-service restarted while waiting** (new process): the card was still shown and actionable. **Approve** with the keyboard at 375 px → place in My Places after **2.8 s**, "already nearby" alerts for it at once, weather within a minute, pins on the globe; the finished report says "You approved". **Deny** with the mouse on Anamizu → still 3 places; the agent carried on and the report says "You declined, so nothing was changed". Answering twice → 409; unknown id → 404; bad decision → 400; repeating the create with the same `requestId` → 200 `alreadyExisted`, no second place; `/internal` not reachable through the gateway.
+    - Phone 375: card fits, 44 px buttons, no horizontal scroll.
+  - Not confirmed live: the crash-recovery path (`resolveLeftovers`: an answer saved but not applied before a crash, picked up after 30 s) has no automated test (it needs MongoDB) and wasn't forced live. The 503 `AI_OFF` answer was not triggered live. A model-made suggestion (rather than the safety net's) is only covered by tests with the scripted model.

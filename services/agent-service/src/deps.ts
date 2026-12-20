@@ -93,5 +93,19 @@ export function realToolDeps(options: {
       };
       return body.places.map((p) => `- ${p.name} (${p.lat}, ${p.lon}), watching ${p.radiusKm} km`).join("\n") || "No places.";
     },
+
+    // F10: only ever called after a human clicked Approve. places-service saves the place and
+    // announces it on `places.changes` as usual (so alerts and weather pick it up within seconds).
+    async addWatchedPlace(input, requestId) {
+      const res = await fetch(`${options.placesUrl}/internal/places`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-internal-token": options.internalToken },
+        body: JSON.stringify({ userId: options.userId, requestId, name: input.name, label: "other", lat: input.lat, lon: input.lon, radiusKm: input.radius_km }),
+        signal: AbortSignal.timeout(10_000),
+      });
+      const body = (await res.json().catch(() => ({}))) as { place?: { id: string; name: string }; error?: { message?: string } };
+      if (!res.ok || !body.place) throw new Error(body.error?.message ?? `places-service answered HTTP ${res.status}`);
+      return { id: body.place.id, name: body.place.name };
+    },
   };
 }

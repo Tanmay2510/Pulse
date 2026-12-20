@@ -48,6 +48,15 @@ const config = loadConfig({
 });
 const logger = createLogger(SERVICE, config.LOG_LEVEL);
 
+/** A bell entry sent by another service (F10: "the AI asks for your approval"). */
+const internalNotificationSchema = z.object({
+  userId: z.string().min(1).max(100),
+  kind: z.enum(["approval", "briefing"]),
+  title: z.string().min(1).max(200),
+  body: z.string().max(1000).default(""),
+  link: z.string().startsWith("/").max(300).default("/"),
+});
+
 const listQuery = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(30),
   before: z.iso.datetime().optional(),
@@ -210,7 +219,19 @@ async function main() {
       },
     },
     routes: (app) => {
-      app.use(requireInternal(config.INTERNAL_TOKEN), requireUser);
+      app.use(requireInternal(config.INTERNAL_TOKEN));
+
+      // Other services (agent-service, F10) add a bell entry here: "the AI asks for your approval".
+      // Internal only: the gateway never forwards /internal paths.
+      app.post("/internal/notifications", async (req, res) => {
+        const input = internalNotificationSchema.parse(req.body);
+        const doc = await Notification.create({ ...input, read: false, createdAt: new Date() });
+        const notification = notificationToApi(doc.toObject());
+        await pushToUserLive(input.userId, "notification:new", notification);
+        res.status(201).json({ notification });
+      });
+
+      app.use(requireUser);
 
       app.get("/alerts", async (req, res) => {
         const q = listQuery.extend({ placeId: z.string().max(100).optional(), eventId: z.string().max(200).optional() }).parse(req.query);

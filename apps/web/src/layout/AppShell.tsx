@@ -1,5 +1,6 @@
 import { Outlet, useLocation } from "react-router";
 import { AlertsLive } from "../alerts/api";
+import { ApprovalsLive } from "../briefings/api";
 import { useAuth } from "../auth/AuthProvider";
 import { Logo } from "../components/Logo";
 import { BottomTabs } from "./BottomTabs";
@@ -57,7 +58,12 @@ export function AppShell() {
 
       <BottomTabs />
       {/* Live alerts: toasts, bell count and place badges (F7). */}
-      {state.status === "authenticated" && <AlertsLive />}
+      {state.status === "authenticated" && (
+        <>
+          <AlertsLive />
+          <ApprovalsLive />
+        </>
+      )}
     </div>
   );
 }

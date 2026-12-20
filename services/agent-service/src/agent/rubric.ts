@@ -81,10 +81,11 @@ export function sourcesFor(alerts: Array<{ title: string; url?: string }>, fetch
 }
 
 /** The finished report: the draft, the sources, a note if the check still failed, and the disclaimer guaranteed. */
-export function finalizeReport(draft: string, verdict: Verdict | null, sources: string[] = []): string {
+export function finalizeReport(draft: string, verdict: Verdict | null, sources: string[] = [], extraSection = ""): string {
   let report = draft.trim();
   // Keep the disclaimer as the very last thing: take it out here and put it back at the end.
   report = report.replace(/\n*\s*_?This is not an official warning\.[^\n]*_?\s*$/i, "").trim();
+  if (extraSection.trim()) report += `\n\n${extraSection.trim()}`; // e.g. F10's "Suggested action"
   if (sources.length) report += `\n\n## Sources\n${sources.map((s) => `- ${s}`).join("\n")}`;
   if (verdict && !verdict.pass) {
     const items = verdict.missing.filter((m) => !m.includes("official warning"));

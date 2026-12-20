@@ -135,7 +135,9 @@ describe("tools", () => {
       getWeather: async () => "",
       getAirQuality: async () => "",
       getUserPlaces: async () => "",
+      addWatchedPlace: async () => ({ id: "", name: "" }),
     });
+    // add_watched_place is NOT a runnable tool: it only goes through the approval step (F10).
     expect(tools.map((t) => t.name)).toEqual(["search_events", "get_event", "historical_quakes", "get_weather", "get_air_quality", "get_user_places"]);
   });
 });
@@ -167,7 +169,7 @@ describe("starting a briefing", () => {
   });
 
   it("keeps a short copy of the alert, and the worst severity", () => {
-    expect(snapshotOf(alert("moderate"))).toMatchObject({ title: "M 5.4 - Noto", distanceKm: 20, bearing: "NE", eventId: "usgs:x", magnitude: 5.4 });
+    expect(snapshotOf(alert("moderate"))).toMatchObject({ title: "M 5.4 - Noto", distanceKm: 20, bearing: "NE", eventId: "usgs:x", magnitude: 5.4, lat: 37, lon: 137 });
     expect(worse("moderate", "extreme")).toBe("extreme");
     expect(worse("severe", "moderate")).toBe("severe");
   });

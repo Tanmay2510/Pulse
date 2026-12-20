@@ -1,5 +1,6 @@
 import { tool } from "@langchain/core/tools";
 import { z } from "zod";
+import type { AddPlaceInput } from "./approvals";
 
 /**
  * The agent's TOOLS: functions the model may ask us to run. The model only sees each tool's
@@ -16,6 +17,11 @@ export interface ToolDeps {
   getWeather(q: { lat: number; lon: number }): Promise<string>;
   getAirQuality(q: { lat: number; lon: number }): Promise<string>;
   getUserPlaces(): Promise<string>;
+  /**
+   * F10: really add the place. Only ever called by the approval step, AFTER a human said yes.
+   * `requestId` (the tool call id) makes it idempotent: calling twice never adds two places.
+   */
+  addWatchedPlace(input: AddPlaceInput, requestId: string): Promise<{ id: string; name: string }>;
 }
 
 const lat = z.number().min(-90).max(90).describe("latitude in degrees");

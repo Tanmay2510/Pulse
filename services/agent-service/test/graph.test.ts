@@ -33,6 +33,7 @@ function fakeDeps() {
     getWeather: async () => (calls.push("get_weather"), "Now: temperature 4 °C, wind 20 km/h. Source: https://open-meteo.com/"),
     getAirQuality: async () => (calls.push("get_air_quality"), "Now: US AQI 35."),
     getUserPlaces: async () => (calls.push("get_user_places"), "Wajima"),
+    addWatchedPlace: async (input) => (calls.push("add_watched_place"), { id: "place-new", name: input.name }),
   };
   return { deps, calls };
 }

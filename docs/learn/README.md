@@ -21,7 +21,7 @@ A lesson is written **after** its feature is built and tested.
 | F7 | [Alerts and notifications](F7-alerts.md) | ✅ ready |
 | F8 | [Weather and air quality](F8-weather.md) | ✅ ready |
 | F9 | [AI risk briefings](F9-ai-briefings.md) | ✅ ready |
-| F10 | Human-in-the-loop approvals | ⏳ after F10 |
+| F10 | [Human-in-the-loop approvals](F10-approvals.md) | ✅ ready |
 | F11 | Chatting with the agent | ⏳ after F11 |
 | F12 | Stats and the timeline | ⏳ after F12 |
 | F13 | Production polish | ⏳ after F13 |
