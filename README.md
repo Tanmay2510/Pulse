@@ -12,7 +12,7 @@ Earth Pulse streams real earthquakes, wildfires, storms, volcanoes, floods, weat
 
 ## Status
 
-🚧 **Being built one feature at a time.** See [ROADMAP.md](ROADMAP.md) for progress. **Done so far:**
+✅ **All 14 features (F0–F13) are built, tested and explained** in a beginner lesson each. See [ROADMAP.md](ROADMAP.md) for the evidence and the honest "not confirmed" notes.
 - **F0 (Foundation):** the infrastructure, the shared code and a learning example service.
 - **F1 (Auth, gateway and app shell):** accounts and login, the single front door, live connection, and the responsive website frame.
 - **F2 (Live earthquake pipeline):** real earthquakes from USGS flow through Kafka into MongoDB and Redis, and are served at `/api/events`.
@@ -23,6 +23,36 @@ Earth Pulse streams real earthquakes, wildfires, storms, volcanoes, floods, weat
 - **F7 (Alerts):** when an event happens near one of your places, you get a live toast, a bell notification and an arc on the globe, with no duplicates.
 - **F8 (Weather and air quality):** live weather and air quality for each place, 48-hour charts, and alerts on extreme wind, heat, cold, rain or bad air.
 - **F9 (AI briefings):** our own LangGraph agent, running on a free model on your computer, looks up quake history, weather and nearby events and writes a short, sourced risk briefing for serious alerts (off by default).
+- **F10 (Human approval):** the agent may *suggest* watching a new area, but it pauses (a LangGraph interrupt) until you click Approve or Deny.
+- **F11 (Ask Earth Pulse):** chat with the analyst. Answers stream in, remember the conversation, find earlier events and briefings *by meaning* (local Hugging Face embeddings), and their links fly the globe.
+- **F12 (Stats and timeline):** a Stats page (counts, the day's biggest quakes, data-source health) and a 20-second replay of the last 24 hours on the globe.
+- **F13 (Production polish):** every service as a small Docker image, the whole app with one command, a dead-letter inspector, an 80% coverage gate on the business rules, and an accessibility pass.
+
+## Screenshots
+
+| Live Earth | Stats |
+|---|---|
+| ![Live Earth: the 3D globe with the day's earthquakes and natural events](docs/screenshots/live-earth.jpg) | ![Stats: number cards, events by kind, quakes per hour](docs/screenshots/stats.jpg) |
+| **Ask Earth Pulse** | **On a phone (375 px)** |
+| ![Ask: a chat answer with links that fly the globe](docs/screenshots/ask.jpg) | ![Live Earth on a phone with the bottom sheet](docs/screenshots/phone.jpg) |
+
+## How it fits together
+
+```
+ USGS · NASA EONET · Open-Meteo (free, no keys)
+        │ polls
+        ▼
+  ingest-service ──► Kafka geo.events.raw ──┬─► event-service ──► MongoDB + Redis (GEO, rankings) ──┐
+        ▲                                   ├─► alert-service ──► alerts, notifications ───────────┤
+        │ places.changes (compacted)        └─► agent-service (knowledge base, embeddings)          │ Redis pub/sub
+  places-service ◄── My Places                   │ alerts.created → briefings (LangGraph + Ollama)   ▼
+                                                 └─ chat (LangGraph, RAG)              gateway (auth, rate limits,
+  auth-service ◄── accounts, tokens                                                    REST proxy, Socket.IO)
+                                                                                              │
+                                                       browser ◄── nginx (Docker) / Vite (dev) ┘
+```
+
+Every arrow between services is Kafka or a documented internal REST call; no service reads another's database. Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## What it's built with
 
@@ -44,11 +74,41 @@ How the pieces fit together: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). New t
 - **Node.js 26** (`node -v`)
 - **Docker Desktop**, installed and **running** (`docker info` should work)
 - **Git**
-- For the AI features only (F9+): **[Ollama](https://ollama.com/)** with a small model (free, runs on your computer). No accounts or API keys needed anywhere.
+- For the AI features only (F9+): **[Ollama](https://ollama.com/)** with a small model (free, runs on your computer). No accounts or API keys needed anywhere:
+
+  ```powershell
+  ollama pull qwen2.5:3b
+  ```
+
+  Then set `AGENT_ENABLED=true` in `.env`. The first chat search downloads the ~23 MB Hugging Face model once.
 
 > This project's MongoDB and Redis run in Docker on ports **27018** and **6380**, so they don't clash with a MongoDB or Redis already installed on your machine (27017 / 6379).
 
-## Quick start
+## Run everything in Docker (one command)
+
+The easiest way to see the finished app. Only Docker Desktop is needed (Node.js isn't).
+
+1. Create your settings file and set `INTERNAL_TOKEN`, `JWT_ACCESS_SECRET` and `JWT_REFRESH_SECRET` to long random strings:
+
+   ```powershell
+   Copy-Item .env.example .env
+   ```
+
+2. Build the images and start the infrastructure, the 7 services and the website (the first build takes 10–20 minutes):
+
+   ```powershell
+   docker compose --profile app up -d --build --wait
+   ```
+
+3. Open **http://localhost:8090**. Stop it all with:
+
+   ```powershell
+   docker compose --profile app down
+   ```
+
+In Docker, containers find each other by name (`mongo:27017`, `redis:6379`, `kafka:29092`, `gateway:4000`), nginx serves the website and forwards `/api` and `/socket.io` to the gateway, and the AI reaches Ollama on your computer through `host.docker.internal`.
+
+## Quick start (for development)
 
 Run these in PowerShell from the project folder, with Docker Desktop open.
 
@@ -99,12 +159,17 @@ Other useful commands:
 | `npm run infra:down` | Stop the containers (data is kept) |
 | `npm run infra:reset` | Stop the containers **and delete all their data** |
 | `npm run topics` | Re-create any missing Kafka topics |
+| `npm run replay -- --scenario noto-2024` | Replay a famous quake sequence onto the live globe (F4) |
+| `npm run coverage` | Tests + coverage of the business rules (fails under 80%) |
+| `npm run dlq` | How many messages each dead-letter topic holds; `-- --show alerts.created` shows why they failed |
+| `npm run app:up` / `app:down` / `app:logs` | The whole app in Docker (see above) |
 
 ## Ports
 
 | What | URL / port |
 |---|---|
-| Web app | http://localhost:5180 |
+| Web app (dev) | http://localhost:5180 |
+| Web app (Docker, `--profile app`) | http://localhost:8090 |
 | API gateway | http://localhost:4000 |
 | Kafka UI | http://localhost:8080 |
 | Services | auth 4001 · ingest 4002 · places 4003 · event 4004 · alert 4005 · agent 4006 |
@@ -131,3 +196,6 @@ Other useful commands:
 - Weather, air quality and geocoding: **[Open-Meteo.com](https://open-meteo.com/)** (CC BY 4.0)
 - Globe imagery: **NASA Blue Marble** (public domain), via the three-globe example textures
 - 3D globe: [react-globe.gl](https://github.com/vasturiano/react-globe.gl) by Vasco Asturiano
+- AI model: **Qwen 2.5 3B** by the Qwen team (Alibaba Cloud), run locally with **[Ollama](https://ollama.com/)**; check the [Qwen licence](https://huggingface.co/Qwen/Qwen2.5-3B-Instruct) before any commercial use
+- Embeddings: **[sentence-transformers/all-MiniLM-L6-v2](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2)** (Apache 2.0) in its [Xenova](https://huggingface.co/Xenova/all-MiniLM-L6-v2) ONNX version, run with transformers.js
+- Agent framework: [LangGraph.js and LangChain.js](https://github.com/langchain-ai/langgraphjs) (MIT)

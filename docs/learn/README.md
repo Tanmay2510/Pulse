@@ -24,7 +24,7 @@ A lesson is written **after** its feature is built and tested.
 | F10 | [Human-in-the-loop approvals](F10-approvals.md) | ✅ ready |
 | F11 | [Chatting with the agent (RAG)](F11-chat-rag.md) | ✅ ready |
 | F12 | [Stats and the timeline](F12-stats-timeline.md) | ✅ ready |
-| F13 | Production polish | ⏳ after F13 |
+| F13 | [Production polish](F13-production.md) | ✅ ready |
 
 When a lesson is written, its row links to `F<n>-<short-name>.md` and the status becomes ✅.
 

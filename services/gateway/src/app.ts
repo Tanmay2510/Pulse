@@ -5,6 +5,12 @@ import { authenticate, rateLimit, type Denylist, type HitCounter } from "./middl
 import type { ServiceRoute } from "./policy";
 
 export interface GatewayDeps {
+  /**
+   * Which proxies in front of us to trust for the visitor's real address (X-Forwarded-For).
+   * "loopback" = the Vite dev server on this machine; in Docker (F13) nginx is another container,
+   * so compose sets "uniquelocal" (private network addresses).
+   */
+  trustProxy?: string;
   routes: ServiceRoute[];
   counter: HitCounter;
   denylist: Denylist;
@@ -47,8 +53,8 @@ export function createGatewayApp(deps: GatewayDeps) {
     logger,
     checks: deps.checks,
     parseJson: false, // leave bodies untouched so they reach the services exactly as sent
-    // Behind the Vite dev server (a proxy on this machine), trust its X-Forwarded-For so req.ip is the real browser.
-    before: (app) => app.set("trust proxy", "loopback"),
+    // Behind a proxy (Vite in dev, nginx in Docker), trust its X-Forwarded-For so req.ip is the real browser.
+    before: (app) => app.set("trust proxy", deps.trustProxy ?? "loopback"),
     routes: (app) => {
       app.use("/api", rateLimit(deps.counter, "ip"));
       app.use("/api", authenticate({ secret: deps.secret, internalToken: deps.internalToken, denylist: deps.denylist }));

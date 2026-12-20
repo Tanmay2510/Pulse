@@ -35,11 +35,12 @@ The user doesn't know the tech yet. After each feature passes its tests, teach i
 ## Project facts
 
 - Windows machine. Use PowerShell commands in instructions to the user.
-- Ports: gateway 4000 · auth 4001 · ingest 4002 · places 4003 · event 4004 · alert 4005 · agent 4006 · web 5180 · Kafka 9092 (containers: `kafka:29092`) · Kafka UI 8080 · **Mongo 27018** · **Redis 6380**. Web is on **5180**, not Vite's default 5173, because other Vite projects on this machine use 5173.
+- Ports: gateway 4000 · auth 4001 · ingest 4002 · places 4003 · event 4004 · alert 4005 · agent 4006 · web 5180 · Kafka 9092 (containers: `kafka:29092`) · Kafka UI 8080 · **Mongo 27018** · **Redis 6380** · web in Docker (`--profile app`) **8090**. Web is on **5180**, not Vite's default 5173, because other Vite projects on this machine use 5173.
 - A local `mongod` (27017) and `redis-server` (6379) already run on this machine. **Don't stop them or use those ports.** The project's own Mongo and Redis run in Docker on 27018 and 6380.
 - Docker Desktop must be running before `npm run infra:up`. It's installed per-user at `%LOCALAPPDATA%\Programs\DockerDesktop`. Containers are named `ep-mongo`, `ep-redis`, `ep-kafka`, `ep-kafka-ui`.
 - In Git Bash, prefix `docker exec` commands that use container paths with `MSYS_NO_PATHCONV=1`, otherwise `/opt/kafka/...` gets rewritten to a Windows path.
 - `npm run dev` starts every built service plus the website (via `concurrently`). Add each new service to that script. `npm run dev:template` runs the F0 example.
+- F13: `docker compose --profile app up -d --build --wait` runs everything in containers (http://localhost:8090). A new service needs a block in `docker-compose.yml` (copy one that uses `<<: *service`) and `build`/`start:prod` scripts (`tsup --config ../../tsup.service.config.ts`). `npm run coverage` must stay ≥ 80% on the business-rule modules listed in `vitest.config.ts`.
 - New gateway routes, public paths and rate limits go in `services/gateway/src/policy.ts`.
 - kafkajs prints a harmless `TimeoutNegativeWarning` on Node 26; ignore it.
 - When testing with made-up events, give them an obviously fake id (e.g. `usgs:ep-demo-…`) and delete them from Mongo and the Redis views afterwards.

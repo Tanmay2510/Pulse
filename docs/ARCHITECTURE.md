@@ -167,6 +167,8 @@ MongoDB runs on host port **27018**, with one database per service.
 
 **Stats (F12, as built):** event-service `GET /stats` runs one aggregation (`statsPipeline` in `services/event-service/src/stats.ts`: `$match` last 7 days, no replays, no `open-meteo` → `$addFields at` (quakes: `time`, natural events: `sourceUpdatedAt`) → `$facet` 7d / 24h counts by category + quakes per hour with `$dateTrunc`), reads the top 10 from the Redis sorted set `rank:quakes:24h` (after `trimViews`), counts open EONET events (updated within 30 days, as on the globe), fills empty hours with 0, and caches the answer 60 s in `cache:stats`. Gateway: `GET /api/stats` is public. ingest-service's source health gained `status` (`ok`/`failing`/`stale`/`waiting`): a failed latest poll is `failing` at once.
 
+**Running in Docker (F13):** one multi-stage `Dockerfile`: `manifests` (only package.json files, so `npm ci` is cached) → `deps` (all deps) → `build` (`tsup` bundles one service with `@earth-pulse/common` inlined, config in `tsup.service.config.ts`) → `service` (`node:26.14.0-bookworm-slim` + `npm ci --omit=dev --workspace <service>` + `dist/`, runs as `node`, HEALTHCHECK on `/health`); `web-build` → `web` (`nginx:1.28.1-alpine`, `infra/nginx/default.conf`: SPA fallback, `/api` and `/socket.io` (WebSocket upgrade) → `gateway:4000`, security headers, 1-year cache for hashed assets). `docker-compose.yml` profile `app` adds the 7 services (shared `x-service` anchor: `init: true`, `restart: unless-stopped`, `env_file: .env` + container hostnames, waits for mongo/redis healthy and `kafka-init` done) and `web` on **http://localhost:8090**; Ollama is reached at `host.docker.internal:11434`; the agent keeps the HF model in volume `hf-cache`. Images: ~400 MB per service, most of it the shared Node base layer (each service adds ~38 MB of packages); the agent is 1.7 GB (onnxruntime and sharp for the embeddings); web 104 MB.
+
 ## 6. The AI agent (F9–F11)
 
 - **We run the agent loop ourselves** with **LangGraph.js**, using **LangChain.js** building blocks: `ChatOllama` (a free local model through Ollama; a fake model in tests), tools defined with zod (`search_events`, `get_event`, `historical_quakes`, `get_weather`, `get_air_quality`, `get_user_places`, `search_knowledge`, and in F10 `add_watched_place`, which needs approval).
@@ -197,6 +199,8 @@ MongoDB runs on host port **27018**, with one database per service.
 | `AGENT_ENABLED` | `false` | agent-service |
 | `AGENT_RUN_MAX_TOKENS` / `AGENT_DAILY_BRIEFING_CAP` | `60000` / `20` | agent-service |
 | `AGENT_CHAT_TIMEOUT_MINUTES` | `10` | agent-service (F11: one chat answer) |
+| `TRUST_PROXY` | `loopback` (`uniquelocal` in Docker) | gateway (F13) |
+| `HF_CACHE_DIR` | unset (`/data/hf` in Docker) | agent-service: where the Hugging Face model is kept (F13) |
 | `OLLAMA_URL` / `OLLAMA_MODEL` | `http://localhost:11434` / a small tool-calling model (chosen at F9) | agent-service |
 | `TEMPLATE_PORT` | `4099` | template-service (F0 learning example) |
 

@@ -1,3 +1,5 @@
+import { Types } from "mongoose";
+import { approvalToApi, briefingToApi } from "../src/briefings";
 import { describe, expect, it } from "vitest";
 import type { Alert } from "@earth-pulse/common";
 import { DISCLAIMER, combineVerdicts, finalizeReport, parseGraderReply, ruleCheck, sourcesFor } from "../src/agent/rubric";
@@ -182,5 +184,54 @@ describe("starting a briefing", () => {
 
   it("makes a one-line summary from the report", () => {
     expect(summaryLine("## What happened\nA M7.5 quake struck the **Noto Peninsula** at 16:10.\n## Next")).toBe("A M7.5 quake struck the Noto Peninsula at 16:10.");
+  });
+});
+
+describe("briefings as the API shows them (F13 coverage)", () => {
+  const at = new Date("2026-12-20T09:00:00.000Z");
+  const approval = {
+    toolCallId: "call-1",
+    name: "add_watched_place" as const,
+    input: { name: "Aftershocks: Noto", lat: 37.49, lon: 137.27, radius_km: 100 },
+    description: "Add …",
+    status: "allowed" as const,
+    result: "Added to My Places.",
+    placeId: "p9",
+    createdAt: at,
+    decidedAt: at,
+    resolvedAt: at,
+  };
+
+  it("turns dates into ISO strings and keeps approvals (without internal fields)", () => {
+    const api = briefingToApi({
+      _id: new Types.ObjectId("6b27962d85312160e0eb186a"),
+      userId: "u1",
+      placeId: "p1",
+      placeName: "Wajima",
+      alertIds: ["a1"],
+      eventIds: ["usgs:x"],
+      alerts: [],
+      severity: "extreme",
+      status: "done",
+      progress: [{ at, label: "Queued" }],
+      report: "## What happened",
+      threadId: "t",
+      usage: { inputTokens: 1, outputTokens: 2 },
+      model: "ollama:qwen2.5:3b",
+      read: false,
+      runAfter: at,
+      createdAt: at,
+      completedAt: null,
+      error: null,
+      approvals: [approval],
+    });
+    expect(api).toMatchObject({ id: "6b27962d85312160e0eb186a", status: "done", completedAt: null, progress: [{ at: "2026-12-20T09:00:00.000Z", label: "Queued" }] });
+    expect(api.approvals[0]).toEqual({ ...approval, createdAt: "2026-12-20T09:00:00.000Z", decidedAt: "2026-12-20T09:00:00.000Z", resolvedAt: undefined });
+    expect("resolvedAt" in api.approvals[0]!).toBe(false);
+    expect(approvalToApi({ ...approval, status: "pending", decidedAt: null }).decidedAt).toBeNull();
+  });
+
+  it("falls back to a friendly summary when the report has no real sentence", () => {
+    expect(summaryLine("## What happened\n\n## Next")).toBe("Your briefing is ready.");
   });
 });

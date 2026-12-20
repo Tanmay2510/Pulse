@@ -2,7 +2,40 @@
 #   npm run infra:up      start everything and create the Kafka topics
 #   npm run infra:down    stop (your data is kept in Docker volumes)
 #   npm run infra:reset   stop AND delete all data
+#
+# F13: the WHOLE app in containers (infrastructure + 7 services + the website on http://localhost:8090):
+#   npm run app:up        = docker compose --profile app up -d --build
+#   npm run app:down      = docker compose --profile app down
 name: earth-pulse
+
+# Settings shared by every service container (F13). Containers find each other by NAME on
+# Docker's private network: mongo:27017, redis:6379, kafka:29092, gateway:4000…
+x-service: &service
+  profiles: ["app"]
+  init: true # a tiny init process passes Ctrl+C / docker stop (SIGTERM) on, so shutdown is graceful
+  restart: unless-stopped
+  stop_grace_period: 20s
+  env_file: .env # secrets (JWT_*, INTERNAL_TOKEN) and feature switches (AGENT_ENABLED…)
+  environment: &service-env
+    NODE_ENV: production
+    MONGO_URL: mongodb://mongo:27017
+    REDIS_URL: redis://redis:6379
+    KAFKA_BROKERS: kafka:29092
+    AUTH_URL: http://auth:4001
+    INGEST_URL: http://ingest:4002
+    PLACES_URL: http://places:4003
+    EVENT_URL: http://event:4004
+    ALERT_URL: http://alert:4005
+    AGENT_URL: http://agent:4006
+    # Ollama runs on your computer, not in Docker. Docker Desktop names your computer this:
+    OLLAMA_URL: http://host.docker.internal:11434
+  depends_on: &service-deps
+    mongo:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+    kafka-init:
+      condition: service_completed_successfully
 
 services:
   # MongoDB: the permanent "filing cabinet". Host port 27018 (27017 is taken by a local mongod).
@@ -73,7 +106,7 @@ services:
   # One-shot job that creates every topic (safe to run again). Run by `npm run infra:up` / `npm run topics`.
   kafka-init:
     image: apache/kafka:3.9.2
-    profiles: ["tools"]
+    profiles: ["tools", "app"]
     depends_on:
       kafka:
         condition: service_healthy
@@ -95,7 +128,93 @@ services:
       kafka:
         condition: service_healthy
 
+
+  # --- F13: the app (profile "app") -----------------------------------------------------------
+  auth:
+    <<: *service
+    build:
+      context: .
+      target: service
+      args:
+        SERVICE: auth-service
+        PORT: "4001"
+    image: earth-pulse/auth:local
+  ingest:
+    <<: *service
+    build:
+      context: .
+      target: service
+      args:
+        SERVICE: ingest-service
+        PORT: "4002"
+    image: earth-pulse/ingest:local
+  places:
+    <<: *service
+    build:
+      context: .
+      target: service
+      args:
+        SERVICE: places-service
+        PORT: "4003"
+    image: earth-pulse/places:local
+  event:
+    <<: *service
+    build:
+      context: .
+      target: service
+      args:
+        SERVICE: event-service
+        PORT: "4004"
+    image: earth-pulse/event:local
+  alert:
+    <<: *service
+    build:
+      context: .
+      target: service
+      args:
+        SERVICE: alert-service
+        PORT: "4005"
+    image: earth-pulse/alert:local
+  agent:
+    <<: *service
+    build:
+      context: .
+      target: service
+      args:
+        SERVICE: agent-service
+        PORT: "4006"
+    image: earth-pulse/agent:local
+    volumes:
+      - hf-cache:/data/hf # the Hugging Face model (~23 MB), downloaded once
+  gateway:
+    <<: *service
+    build:
+      context: .
+      target: service
+      args:
+        SERVICE: gateway
+        PORT: "4000"
+    image: earth-pulse/gateway:local
+    environment:
+      <<: *service-env
+      TRUST_PROXY: uniquelocal # nginx is another container on the private network
+  web:
+    profiles: ["app"]
+    build:
+      context: .
+      target: web
+    image: earth-pulse/web:local
+    restart: unless-stopped
+    # nginx's default stop signal waits for open connections, and a browser's live WebSocket can
+    # stay open for an hour. SIGTERM = close them and stop now.
+    stop_signal: SIGTERM
+    ports:
+      - "8090:80" # http://localhost:8090 (5180 stays free for `npm run dev`)
+    depends_on:
+      - gateway
+
 volumes:
+  hf-cache:
   mongo-data:
   redis-data:
   kafka-data:

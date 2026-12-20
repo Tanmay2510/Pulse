@@ -17,7 +17,7 @@ import { ADD_PLACE } from "../src/agent/approvals";
 import { appLinksIn, mapFooter } from "../src/agent/links";
 import { eventsText } from "../src/agent/summaries";
 import type { ChatToolDeps } from "../src/agent/tools";
-import { cosineSimilarity, rankBySimilarity } from "../src/rag/embeddings";
+import { cosineSimilarity, rankBySimilarity } from "../src/rag/similarity";
 import { briefingKnowledge, eventKnowledge, hitLine } from "../src/rag/knowledge";
 import { chatTitle } from "../src/chats";
 

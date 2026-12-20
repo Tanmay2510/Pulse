@@ -23,6 +23,9 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 **API gateway** [F1]: the single front door for all requests. It checks who you are, applies limits, and sends you to the right room.
 *In Earth Pulse:* `gateway` on port 4000. The browser only ever talks to it.
 
+**Accessibility audit (axe)** [F13]: checking pages against accessibility rules (WCAG: labels, contrast, headings, focus…). **axe-core** is a free checker that runs inside the page and lists problems.
+*In Earth Pulse:* every page at 375 / 768 / 1280 px: 0 axe violations, no sideways scroll, no tap target under 24 px.
+
 **ARIA** [F1]: extra labels in the HTML that tell screen readers what something is or does, e.g. `aria-label="Notifications"` on an icon-only button, or `aria-current="page"` on the link for the page you're on.
 
 **Approval (human-in-the-loop)** [F10]: the AI must ask a person before doing something that changes things. The person clicks Approve or Deny.
@@ -55,6 +58,9 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 
 **Backoff (retry with backoff)** [F0]: when something fails, try again after a short wait, waiting longer each time, like coming back to a closed shop a bit later each time.
 *In Earth Pulse:* a failing Kafka message is retried after 0.2 s, then 1 s, then sent to the dead-letter topic.
+
+**Bundle (bundler)** [F13]: joining many source files into one ready-to-run file. A bundler (we use **tsup**, built on esbuild) follows the imports and writes them out together.
+*In Earth Pulse:* each service + `@earth-pulse/common` becomes one `dist/index.js`; outside packages stay normal imports, installed in the image.
 
 **Bearing** [F7]: the compass direction from one point to another (N, NE, E…).
 *In Earth Pulse:* "M5.2 quake 120 km **NE** of Pune".
@@ -119,9 +125,13 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 
 ## D
 
+**Coverage (test coverage)** [F13]: how much of the code the tests actually run, as a percentage of lines and branches (each side of an `if`). Not proof of correctness, but a gap shows code nobody has checked.
+*In Earth Pulse:* `npm run coverage` measures the business-rule modules and fails under 80% (it's ~96%).
+
 **Database** [F0]: organized, permanent storage for data.
 
-**Dead-letter queue (DLQ)** [F0]: where messages go when they keep failing, so they don't block everything else. Like a "returned mail" box you can inspect later.
+**Dead-letter queue (DLQ)** [F0, F13]: where messages go when they keep failing, so they don't block everything else. Like a "returned mail" box you can inspect later.
+*In Earth Pulse:* `<topic>.dlq` topics; `npm run dlq` lists them and `npm run dlq -- --show <topic>` shows why messages failed (F13).
 *In Earth Pulse:* each topic has a `.dlq` twin, e.g. `geo.events.raw.dlq`.
 
 **Day/night terminator**: see *Terminator*.
@@ -136,7 +146,8 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 
 **Dedup (deduplication)** [F2]: making sure the same thing isn't processed or shown twice.
 
-**Docker image** [F0]: the sealed recipe-and-ingredients box a container is started from, e.g. `mongo:7.0.50`. The part after `:` is the exact version.
+**Docker image** [F0, F13]: the sealed recipe-and-ingredients box a container is started from, e.g. `mongo:7.0.50`. The part after `:` is the exact version.
+*In Earth Pulse (F13):* one `Dockerfile` builds an image per service (`earth-pulse/gateway:local`…) and one for the website (nginx).
 
 **Docker volume** [F0]: storage that lives outside a container, so data survives when the container is stopped or replaced.
 *In Earth Pulse:* `mongo-data`, `redis-data` and `kafka-data`. `npm run infra:reset` deletes them.
@@ -203,6 +214,9 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 *In Earth Pulse:* the briefing agent is a small graph: gather → write → check.
 
 ## H
+
+**Graceful shutdown** [F0, F13]: when asked to stop (Ctrl+C, or `docker stop` sending SIGTERM), a program finishes what it's doing, closes its connections and exits cleanly (exit code 0) instead of being cut off mid-task.
+*In Earth Pulse:* every service closes its HTTP server, Kafka consumers/producer, Redis and MongoDB, then exits; in Docker `init: true` passes the signal on.
 
 **Hallucination (AI)** [F9]: when an AI model states something false with confidence, such as an invented number or date.
 *In Earth Pulse:* prompts say "use only the facts given", tools supply real numbers, and the check step looks for invented figures.
@@ -292,6 +306,8 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 **Markdown** [F9]: a simple way to format text with symbols: ## for headings, - for lists, [text](link) for links.
 *In Earth Pulse:* the agent writes briefings in Markdown and the website displays them nicely.
 
+**Multi-stage build** [F13]: a Dockerfile with several build "rooms" (`FROM … AS deps`, `… AS build`, `… AS service`). Heavy tools are used in early stages; only the last stage becomes the image, so it stays small and holds no source code or dev tools.
+
 **MERN**: **M**ongoDB + **E**xpress + **R**eact + **N**ode.js, a popular JavaScript stack.
 
 **Mesh** [F3]: a 3D shape made of tiny triangles. Each quake spike is a mesh, and the Earth is a big sphere mesh.
@@ -316,6 +332,8 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 **Monorepo** [F0]: one code repository holding many projects (all our services, the web app and shared code).
 
 ## N
+
+**nginx** [F13]: a small, very fast web server. In Docker it serves the built website and passes `/api` and `/socket.io` on to the gateway (a reverse proxy), like Vite does in development.
 
 **Node.js** [F0]: lets JavaScript/TypeScript run on a computer or server, not just in a browser. The "N" in MERN.
 

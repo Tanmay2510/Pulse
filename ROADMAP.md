@@ -19,9 +19,9 @@ We build **one feature at a time**. Each feature goes **Build → Test → Teach
 | F10 | Human-in-the-loop approvals (LangGraph interrupts) | F9, F6 | ✅ | ✅ | ✅ [lesson](docs/learn/F10-approvals.md) |
 | F11 | Ask Earth Pulse (chat + Hugging Face RAG) | F9 | ✅ | ✅ | ✅ [lesson](docs/learn/F11-chat-rag.md) |
 | F12 | Stats and timeline | F2, F3 | ✅ | ✅ | ✅ [lesson](docs/learn/F12-stats-timeline.md) |
-| F13 | Production polish (Docker images, audit, docs) | F0–F12 | ☐ | ☐ | ☐ |
+| F13 | Production polish (Docker images, audit, docs) | F0–F12 | ✅ | ✅ | ✅ [lesson](docs/learn/F13-production.md) |
 
-Mark a box by replacing `☐` with `✅`. **Current status: F0–F12 done (2026-12-20). Next up is F13.**
+Mark a box by replacing `☐` with `✅`. **Current status: F0–F13 done (2026-12-20). All features are built.**
 
 ## How each feature gets built
 
@@ -275,3 +275,35 @@ Add a dated line whenever something changes from the plan.
     - Source health: with USGS pointed at a dead port, `/api/sources` said `failing` 2 s after the first failed poll and the Stats card showed "Failing · fetch failed"; after a normal restart it was "Healthy" again on the first good poll.
     - Stats at 375 px: no horizontal scroll, every button ≥ 40 px.
   - Not confirmed: touch dragging of the slider (a native range input, but not tried with a finger); a real network cut (simulated with a dead address for USGS only); the replay/private-weather exclusion live (none existed during testing; covered by the pipeline test); smoothness in a production build (to check in F13).
+- 2026-12-20 (**F13 built**):
+  - New:
+    - One multi-stage `Dockerfile` (services bundled with tsup 9.0.0 into one `dist/index.js` with `@earth-pulse/common` inlined; slim `node:26.14.0-bookworm-slim` runtime as user `node` with a health check; the website built by Vite and served by `nginx:1.28.1-alpine`).
+    - `docker compose --profile app` runs the 7 services + web on **http://localhost:8090** with container hostnames.
+    - `npm run dlq` (dead-letter inspector, `tools/dlq`), `npm run coverage` (80% gate on business rules), `npm run app:up/down/logs`.
+    - README with screenshots, diagram, Docker and dev instructions, credits.
+  - Changes from the plan:
+    - Debian slim instead of Alpine: the Hugging Face model's onnxruntime needs glibc.
+    - `kafka-init` joined the `app` profile so topics exist first.
+    - New settings: `TRUST_PROXY` (gateway; `uniquelocal` behind nginx, otherwise every visitor would share one rate limit) and `HF_CACHE_DIR` (agent; the bundled file can't find the project's `.cache`).
+    - Two files split so coverage measures pure rules only: `rag/store.ts` out of `rag/knowledge.ts`, `rag/similarity.ts` out of `rag/embeddings.ts`.
+  - Bugs found and fixed:
+    - nginx security headers were missing (server-level `add_header` is dropped in locations with their own).
+    - nginx was force-killed on stop (exit 137) because its default stop waits for open WebSockets; now `stop_signal: SIGTERM`, exit 0 in 3 s.
+    - Accessibility (axe-core 4.14.1): the hidden per-hour chart was focusable (serious; Recharts `accessibilityLayer={false}`); place cards skipped a heading level (h3 → h2); the magnitude slider handle (20 → 24 px) and the bottom-sheet handle (20 → 24 px) were under the 24 px minimum.
+  - Tested:
+    - 319 Vitest tests green (6 new: DLQ tool, health store, briefing API shapes); coverage of the business-rule modules: lines 96.3%, statements 95.5%, functions 91.7%, branches 85.4% (gate 80/80/80/75); type check clean.
+    - Docker:
+      - All 8 images built; every container healthy.
+      - Through http://localhost:8090: health all ok, sources ok (Open-Meteo "stale" with no places, as expected), register, add a place, events, stats, a deep link `/ask/123` (200), live Socket.IO through nginx ("● Live"), security headers, 1-year cache on hashed assets.
+      - Stopping event-service: graceful ("shutting down", exit 0, 5 s); the others kept running; health "degraded, events down"; `/api/events` 502 and `/api/sources` 200 meanwhile; after start, healthy in ~6 s with Kafka lag 0.
+      - Stopping everything: all 8 exit 0.
+      - Images: ~400 MB per service (each adds 38 MB of packages to the shared Node layer), agent 1.7 GB (onnxruntime + sharp), web 104 MB.
+    - Timeline in the production build at 1280×800: idle 35 fps, playing 17 fps, 95th-percentile frame 100 ms (dev build: 167 ms).
+    - Accessibility and responsive audit: login + Live Earth, My Places, Briefings, Ask, Stats (and a broken chat link) at 375, 768 and 1280 px: 0 axe violations (WCAG 2 A/AA, 2.1 AA, best practices), no horizontal scroll, no target under 24 px.
+    - DLQ tool: listed all 6 dead-letter topics (only `demo.events.dlq` holds the F0 demo message) and showed its reason; its throwaway consumer group was removed.
+    - All test data deleted afterwards.
+  - Not confirmed:
+    - A truly *fresh clone* on another computer (tested on this machine's checkout, with the images built from scratch).
+    - `prefers-reduced-motion` and the AI features inside Docker (AI is off in `.env`; Ollama via `host.docker.internal` is configured but not exercised).
+    - A screen-reader walkthrough (axe checks the rules, not the experience).
+    - The register page wasn't run through axe (login was; same components).

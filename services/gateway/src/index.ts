@@ -19,6 +19,7 @@ const config = loadConfig({
   INGEST_URL: z.url().default("http://localhost:4002"),
   PLACES_URL: z.url().default("http://localhost:4003"),
   ALERT_URL: z.url().default("http://localhost:4005"),
+  TRUST_PROXY: z.string().min(1).default("loopback"),
   AGENT_URL: z.url().default("http://localhost:4006"),
 });
 const logger = createLogger("gateway", config.LOG_LEVEL);
@@ -28,6 +29,7 @@ async function main() {
   const denylist = redisDenylist(redis);
 
   const app = createGatewayApp({
+    trustProxy: config.TRUST_PROXY,
     routes: serviceRoutes(config),
     counter: redisHitCounter(redis),
     denylist,

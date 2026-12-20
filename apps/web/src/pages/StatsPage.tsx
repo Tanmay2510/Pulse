@@ -173,7 +173,7 @@ function PerHourChart({ stats: s }: { stats?: Stats }) {
         <>
           <div className="mt-3 h-52" aria-hidden>
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={data} margin={{ top: 4, right: 4, bottom: 0, left: -24 }}>
+              <BarChart data={data} margin={{ top: 4, right: 4, bottom: 0, left: -24 }} accessibilityLayer={false}>
                 <CartesianGrid vertical={false} stroke="var(--color-border)" />
                 <XAxis dataKey="label" tick={{ fontSize: 11, fill: "var(--color-muted)" }} interval={5} tickLine={false} axisLine={false} />
                 <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: "var(--color-muted)" }} tickLine={false} axisLine={false} />

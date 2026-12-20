@@ -108,7 +108,7 @@ export function FilterControls({ filters, onChange }: { filters: Filters; onChan
           </Slider.Track>
           <Slider.Thumb
             aria-label="Minimum quake magnitude"
-            className="block size-5 rounded-full border-2 border-accent bg-surface shadow focus-visible:ring-2 focus-visible:ring-accent/40"
+            className="block size-6 rounded-full border-2 border-accent bg-surface shadow focus-visible:ring-2 focus-visible:ring-accent/40"
           />
         </Slider.Root>
       </div>

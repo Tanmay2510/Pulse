@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createLogger, type GeoEvent } from "@earth-pulse/common";
 import { createUsgsPoller, type DedupStore, type HealthStore } from "../src/poller";
-import { toSourceHealth } from "../src/health";
+import { redisHealthStore, sourceKey, toSourceHealth } from "../src/health";
 import { Leadership, type LockStore } from "../src/leader";
 
 const feed = JSON.parse(readFileSync(new URL("../../../packages/common/test/fixtures/usgs-feed.json", import.meta.url), "utf8"));
@@ -165,5 +165,36 @@ describe("leader election", () => {
     });
     expect(await flaky.tick()).toBe(true);
     expect(await flaky.tick()).toBe(false);
+  });
+});
+
+describe("the Redis health store (F13 coverage)", () => {
+  /** A pretend Redis: just enough of hset / multi / hincrby to record what the store writes. */
+  function fakeRedis() {
+    const hashes: Record<string, Record<string, string>> = {};
+    const hset = (key: string, a: string | Record<string, string>, b?: string) => {
+      hashes[key] ??= {};
+      Object.assign(hashes[key], typeof a === "string" ? { [a]: b! } : a);
+    };
+    const tx = {
+      hset: (k: string, v: Record<string, string>) => (hset(k, v), tx),
+      hincrby: (k: string, f: string, n: number) => ((hashes[k] ??= {}), (hashes[k][f] = String(Number(hashes[k][f] ?? 0) + n)), tx),
+      exec: async () => [],
+    };
+    return { hashes, redis: { hset: async (k: string, a: string | Record<string, string>, b?: string) => hset(k, a, b), multi: () => tx } };
+  }
+
+  it("records polls, clears the error on success, and counts what was sent", async () => {
+    const { hashes, redis } = fakeRedis();
+    const store = redisHealthStore(redis as never);
+    const at = new Date("2026-12-18T12:00:00.000Z");
+    await store.pollStarted("usgs", at);
+    await store.pollFailed("usgs", at, "fetch failed");
+    expect(toSourceHealth("usgs", hashes["source:usgs"]!, 60, at.getTime()).status).toBe("failing");
+    await store.pollSucceeded("usgs", at, 12, 3);
+    await store.pollSucceeded("usgs", at, 12, 2);
+    expect(hashes["source:usgs"]).toMatchObject({ lastPollAt: at.toISOString(), lastOkAt: at.toISOString(), lastCount: "12", lastError: "", emittedTotal: "5" });
+    expect(toSourceHealth("usgs", hashes["source:usgs"]!, 60, at.getTime()).status).toBe("ok");
+    expect(sourceKey("eonet")).toBe("source:eonet");
   });
 });

@@ -707,6 +707,8 @@ Each feature lists: **Goal · Depends on · Scope · Acceptance criteria · How 
 
 **What you'll learn:** building Docker images · multi-stage builds · container networking · graceful shutdown · what "production-ready" means in practice.
 
+**As built (2026-12-20):** base images `node:26.14.0-bookworm-slim` (glibc, for onnxruntime) and `nginx:1.28.1-alpine`; the website is on **http://localhost:8090** in Docker; `kafka-init` joined the `app` profile; `TRUST_PROXY` (gateway) and `HF_CACHE_DIR` (agent) settings added; nginx stops with SIGTERM. Coverage gate = the business-rule modules listed in `vitest.config.ts` (lines/statements/functions ≥ 80%, branches ≥ 75%). DLQ tool = `tools/dlq` (`npm run dlq`). Accessibility audit = axe-core 4.14.1 in each page at 375/768/1280 + no sideways scroll + 24 px minimum targets.
+
 ---
 
 ## 7. Out of scope (for now)

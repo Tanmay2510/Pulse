@@ -56,7 +56,8 @@ import { realToolDeps } from "./deps";
 import { createChatRunner } from "./chat-runner";
 import { chatModel, chatSummaryToApi, chatToApi, chatTitle } from "./chats";
 import { MiniLMEmbeddings } from "./rag/embeddings";
-import { briefingKnowledge, eventKnowledge, hitLine, knowledgeModel, knowledgeStore } from "./rag/knowledge";
+import { briefingKnowledge, eventKnowledge, hitLine } from "./rag/knowledge";
+import { knowledgeModel, knowledgeStore } from "./rag/store";
 
 const SERVICE = "agent-service";
 const flag = z

@@ -39,9 +39,9 @@ export function PlaceCard({
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h3 id={`place-${place.id}`} className="truncate text-base font-semibold">
+            <h2 id={`place-${place.id}`} className="truncate text-base font-semibold">
               {place.name}
-            </h3>
+            </h2>
             <span className="rounded-full bg-surface-2 px-2 py-0.5 text-xs font-medium">{label}</span>
             {saving ? (
               <span className="rounded-full bg-surface-2 px-2 py-0.5 text-xs font-medium text-muted">Saving…</span>

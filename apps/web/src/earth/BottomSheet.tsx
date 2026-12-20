@@ -84,7 +84,7 @@ export function BottomSheet({
       >
         <div
           onPointerDown={(e) => dragControls.start(e)}
-          className="shrink-0 cursor-grab touch-none select-none px-4 pb-2 pt-2 active:cursor-grabbing"
+          className="shrink-0 cursor-grab touch-none select-none px-4 pb-2 pt-1.5 active:cursor-grabbing"
         >
           <button
             type="button"
@@ -100,7 +100,7 @@ export function BottomSheet({
                 step(-1);
               }
             }}
-            className="mx-auto mb-2 flex h-5 w-16 items-center justify-center rounded-full"
+            className="mx-auto mb-1 flex h-6 w-16 items-center justify-center rounded-full"
           >
             <span className="h-1.5 w-10 rounded-full bg-muted/40" />
           </button>
