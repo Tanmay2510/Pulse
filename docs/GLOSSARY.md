@@ -28,7 +28,11 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 **Approval (human-in-the-loop)** [F10]: the AI must ask a person before doing something that changes things. The person clicks Approve or Deny.
 *In Earth Pulse:* the agent can *suggest* watching a new place, but only you can say yes.
 
-**Aggregation pipeline (MongoDB)** [F2]: a list of steps MongoDB runs on documents one after another (filter, sort, group, add fields…), like a factory line.
+**Animation frame (requestAnimationFrame)** [F12]: the browser calls your function right before it draws the next picture, usually 60 times a second, and pauses when the tab is hidden. The right way to animate.
+*In Earth Pulse:* the timeline moves its playhead every frame, but only asks React to redraw about 12 times a second.
+
+**Aggregation pipeline (MongoDB)** [F2, F12]: a list of steps MongoDB runs on documents one after another (filter, sort, group, add fields…), like a factory line.
+*In Earth Pulse (F12):* `statsPipeline` does `$match` → `$addFields` → `$facet` (three branches at once: counts for 7 days, counts for 24 hours, quakes per hour with `$dateTrunc`) in one trip to the database.
 *In Earth Pulse:* the nearby search is a pipeline whose first step, `$geoNear`, finds events near a point and adds each one's distance.
 
 **At-least-once delivery** [F2]: a guarantee that a message arrives *one or more* times, never zero. In return, everyone downstream must handle duplicates gracefully (see *Idempotency*).
@@ -292,6 +296,9 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 
 **Mesh** [F3]: a 3D shape made of tiny triangles. Each quake spike is a mesh, and the Earth is a big sphere mesh.
 
+**Memoisation (React `memo`, `useMemo`, `useCallback`)** [F12]: remembering a result so it isn't redone when nothing it depends on changed. `memo` skips re-drawing a component; `useCallback` keeps the *same* function object between renders.
+*In Earth Pulse:* the globe, list and ticker are `memo`; the globe's helper functions are defined once. Before that, every timeline frame made the globe redo all its points (9 fps instead of ~30).
+
 **Middleware** [F0]: a step every request passes through on its way to the route, like a security guard or a receptionist checking a form. It can let the request continue, change it, or stop it with an error.
 *In Earth Pulse:* `requireInternal` (checks the internal token) and `requireUser` (reads the user id).
 
@@ -451,13 +458,19 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 
 **Stale update** [F2]: an older version of something that arrives *after* a newer one (messages can be delayed). We compare timestamps and ignore it.
 
-**Sorted set (Redis)** [F2]: a list kept automatically in order by a score, perfect for leaderboards.
+**Source health** [F2, F12]: whether each data feed is working. *ok* (recent good poll), *failing* (the latest poll failed: shows within one poll, e.g. network off), *stale* (no good poll for 3× the interval), *waiting* (never polled yet).
+
+**Sorted set (Redis)** [F2, F12]: a list kept automatically in order by a score, perfect for leaderboards.
+*In Earth Pulse:* `rank:quakes:24h` (score = magnitude): the Stats page's top 10 is one `ZREVRANGE … 0 9`.
 *In Earth Pulse:* the biggest quakes of the last 24 h.
 
 ## T
 
 **Thread (LangGraph)** [F9, F11]: one saved line of work for an agent, identified by a `thread_id`. Everything on that thread (every message and step) is kept by the checkpointer.
 *In Earth Pulse:* one thread per briefing, and one per chat (`chat-<id>`), which is the chat's memory: the next question is understood in context, even after a restart.
+
+**Timeline scrubber** [F12]: a slider over a span of time; dragging it (or pressing Play) shows how things looked at that moment.
+*In Earth Pulse:* "Replay the last 24 h" on Live Earth plays the day in ~20 seconds, with ripples as each quake "happens".
 
 **Threshold** [F8]: the line where a value starts to count, e.g. gusts of 75 km/h or more are "extreme".
 *In Earth Pulse:* weather thresholds can be lowered for tests with WEATHER_THRESHOLDS.

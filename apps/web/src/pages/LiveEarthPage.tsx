@@ -3,6 +3,9 @@ import { useNavigate, useSearchParams } from "react-router";
 import { useAuth } from "../auth/AuthProvider";
 import { usePlaces } from "../places/api";
 import { parseAtParam } from "../chat/links";
+import { Timeline } from "../earth/Timeline";
+import { advance, countUpTo, crossed, dayRange, type TimelineRange } from "../earth/playback";
+import { CATEGORY_STYLE } from "../earth/categories";
 import { List, RefreshCw, X } from "lucide-react";
 import { useMediaQuery } from "../lib/hooks";
 import { storage } from "../lib/storage";
@@ -57,6 +60,27 @@ export function LiveEarthPage() {
 
   const [searchParams, setSearchParams] = useSearchParams();
   const selectedId = searchParams.get("event");
+  // F12: a bar on the Stats page opens "only this kind" (?category=wildfires&window=7d).
+  useEffect(() => {
+    const only = searchParams.get("category");
+    if (!only) return;
+    const range = searchParams.get("window");
+    setFilters({
+      ...filters,
+      ...(range === "1h" || range === "24h" || range === "7d" ? { window: range } : {}),
+      hidden: Object.keys(CATEGORY_STYLE).filter((c) => c !== only),
+    });
+    setSearchParams(
+      (p) => {
+        p.delete("category");
+        p.delete("window");
+        return p;
+      },
+      { replace: true },
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams]);
+
   // F11: chat links fly the globe to a point (?at=lat,lon) or to one of your places (?place=id).
   const atParam = searchParams.get("at");
   const placeParam = searchParams.get("place");
@@ -124,8 +148,80 @@ export function LiveEarthPage() {
   );
   const quakes = useMemo(() => (query.data?.events ?? []).filter((e) => e.category === "earthquakes"), [query.data]);
   const natural = useMemo(() => naturalQuery.data?.events ?? [], [naturalQuery.data]);
-  const visibleQuakes = useMemo(() => filterEvents(quakes, filters, now), [quakes, filters, now]);
-  const visibleNatural = useMemo(() => filterNatural(natural, filters.hidden, now), [natural, filters.hidden, now]);
+  // --- F12: the 24-hour timeline. While it's open, the globe shows the day up to the playhead ---
+  const [timeline, setTimeline] = useState<{ range: TimelineRange; playhead: number; playing: boolean } | null>(null);
+  const liveQuakes = useMemo(() => filterEvents(quakes, filters, now), [quakes, filters, now]);
+  const liveNatural = useMemo(() => filterNatural(natural, filters.hidden, now), [natural, filters.hidden, now]);
+  // The day's quakes, oldest first. The playhead moves 60 times a second, but the SHOWN events only
+  // change when a quake "happens": so we rebuild them when the count changes, not every frame.
+  const dayQuakes = useMemo(
+    () => (timeline ? filterEvents(quakes, { ...filters, window: "24h" }, timeline.range.end).sort((a, b) => Date.parse(a.time) - Date.parse(b.time)) : []),
+    [quakes, filters, timeline?.range.end], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  const naturalByStart = useMemo(() => [...liveNatural].sort((a, b) => Date.parse(a.time) - Date.parse(b.time)), [liveNatural]);
+  const quakesShown = timeline ? countUpTo(dayQuakes, timeline.playhead) : -1;
+  const naturalShown = timeline ? countUpTo(naturalByStart, timeline.playhead) : -1;
+  const visibleQuakes = useMemo(() => (quakesShown >= 0 ? dayQuakes.slice(0, quakesShown) : liveQuakes), [quakesShown, dayQuakes, liveQuakes]);
+  const visibleNatural = useMemo(() => (naturalShown >= 0 ? naturalByStart.slice(0, naturalShown) : liveNatural), [naturalShown, naturalByStart, liveNatural]);
+
+  // Playing: the playhead moves every animation frame (in a ref, so it's free), but the page is only
+  // re-drawn about 12 times a second. Re-drawing the whole page 60 times a second made the globe
+  // stutter (15 fps instead of ~50); the globe animates by itself in between.
+  const playing = timeline?.playing ?? false;
+  useEffect(() => {
+    if (!playing || !timeline) return;
+    let frame = 0;
+    let last = performance.now();
+    let lastRender = 0;
+    let playhead = timeline.playhead;
+    const tick = (t: number) => {
+      const next = advance(playhead, t - last, timeline.range);
+      last = t;
+      playhead = next.playhead;
+      if (next.done || t - lastRender >= 80) {
+        lastRender = t;
+        setTimeline((tl) => (tl ? { ...tl, playhead, playing: !next.done } : tl));
+      }
+      if (!next.done) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+    // Restart only when play/pause flips (seeking pauses playback, so the ref copy is never stale).
+  }, [playing]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // As each quake "happens" during playback, it ripples (not with reduced motion; at most 30 at once).
+  const lastPlayhead = useRef<number | null>(null);
+  useEffect(() => {
+    const prev = lastPlayhead.current;
+    lastPlayhead.current = timeline?.playhead ?? null;
+    if (!timeline?.playing || prev === null || reducedMotion) return;
+    const fresh = crossed(dayQuakes, prev, timeline.playhead);
+    if (!fresh.length) return;
+    const stamp = Date.now();
+    const added = fresh.map((e) => ({ key: `tl:${e.id}:${stamp}`, lat: latOf(e), lng: lonOf(e), magnitude: e.magnitude }));
+    setRipples((current) => [...current, ...added].slice(-30));
+    setTimeout(() => setRipples((current) => current.filter((r) => !r.key.startsWith("tl:") || !added.some((a) => a.key === r.key))), 2500);
+  }, [timeline?.playhead]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const openTimeline = () => {
+    const range = dayRange(Date.now());
+    setTimeline({ range, playhead: range.start, playing: true });
+  };
+  const timelineControl = (className: string) => (
+    <Timeline
+      className={className}
+      range={timeline?.range ?? null}
+      playhead={timeline?.playhead ?? null}
+      playing={playing}
+      shown={visibleQuakes.length}
+      onOpen={openTimeline}
+      onSeek={(at) => setTimeline((tl) => (tl ? { ...tl, playhead: at, playing: false } : tl))}
+      onTogglePlay={() =>
+        setTimeline((tl) => (tl ? { ...tl, playing: !tl.playing, playhead: !tl.playing && tl.playhead >= tl.range.end ? tl.range.start : tl.playhead } : tl))
+      }
+      onClose={() => setTimeline(null)}
+    />
+  );
   const visible = useMemo(() => combineEvents(visibleQuakes, visibleNatural), [visibleQuakes, visibleNatural]);
   // Chip counts ignore the chips themselves, so a switched-off kind still shows how many there are.
   const counts = useMemo(
@@ -212,6 +308,9 @@ export function LiveEarthPage() {
     return () => window.removeEventListener("keydown", onKey);
   }, [selectedId, clearSelection]);
 
+  // Steady functions (same object every render), so the memoised globe doesn't redraw for nothing.
+  const openPlaces = useCallback(() => navigate("/places"), [navigate]);
+  const onGlobeReady = useCallback(() => setGlobeReady(true), []);
   const onListHover = useCallback((id: string | null) => setHover({ id, fromGlobe: false }), []);
   const onGlobeHover = useCallback((id: string | null) => setHover({ id, fromGlobe: true }), []);
 
@@ -299,7 +398,7 @@ export function LiveEarthPage() {
           natural={visibleNatural}
           places={placePins}
           arcs={arcs}
-          onPlaceClick={() => navigate("/places")}
+          onPlaceClick={openPlaces}
           ripples={ripples}
           highlight={hovered ?? selected}
           lowPower={lowPower}
@@ -309,7 +408,7 @@ export function LiveEarthPage() {
           coveredFromBottom={isPhone ? (snap === "peek" ? 0.12 : snap === "half" ? 0.5 : 0.9) : 0}
           onHover={onGlobeHover}
           onSelect={select}
-          onReady={() => setGlobeReady(true)}
+          onReady={onGlobeReady}
         />
       </Suspense>
     </div>
@@ -334,10 +433,11 @@ export function LiveEarthPage() {
     return (
       <div className="absolute inset-x-0 top-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] overflow-hidden">
         {globe}
-        <div className="pointer-events-none absolute inset-x-0 top-0 p-3">
+        <div className="pointer-events-none absolute inset-x-0 top-0 space-y-2 p-3">
           <div className="pointer-events-auto">
             <Ticker events={visible} onSelect={select} />
           </div>
+          <div className="pointer-events-auto flex justify-end">{timelineControl(timeline ? "w-full" : "")}</div>
         </div>
         <BottomSheet
           label="Event list"
@@ -394,6 +494,9 @@ export function LiveEarthPage() {
               <List size={16} aria-hidden /> List ({visible.length})
             </button>
           )}
+        </div>
+        <div className="pointer-events-none absolute inset-x-3 bottom-8 flex justify-center">
+          <div className="pointer-events-auto w-full max-w-xl">{timelineControl(timeline ? "w-full" : "mx-auto flex w-fit")}</div>
         </div>
         <div className="pointer-events-auto absolute bottom-2 left-3">{attribution}</div>
       </div>

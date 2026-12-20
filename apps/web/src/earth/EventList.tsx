@@ -24,7 +24,8 @@ interface Props {
  * The accessible, non-3D way to browse events (quakes and natural events), latest activity first. Hovering or focusing a row
  * highlights it on the globe; clicking flies there and opens the details.
  */
-export function EventList({ events, resetKey, highlightId, followHighlight, newIds, onHover, onSelect }: Props) {
+/** memo: the list only re-renders when its events or highlight change (not on every timeline frame). */
+export const EventList = memo(function EventList({ events, resetKey, highlightId, followHighlight, newIds, onHover, onSelect }: Props) {
   const [shown, setShown] = useState(PAGE);
   const rows = useRef(new Map<string, HTMLButtonElement>());
 
@@ -68,7 +69,7 @@ export function EventList({ events, resetKey, highlightId, followHighlight, newI
       )}
     </div>
   );
-}
+});
 
 const Row = memo(function Row({
   event,

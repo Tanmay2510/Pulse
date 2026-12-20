@@ -35,7 +35,14 @@ export interface SourceHealth {
   lastError: string | null;
   lastCount: number;
   emittedTotal: number;
+  /**
+   * F12: ok = the latest poll worked and recently · failing = the LATEST poll failed (shows within one
+   * poll, e.g. network off) · stale = no good poll for 3× the cadence · waiting = never polled yet.
+   */
+  status: "ok" | "failing" | "stale" | "waiting";
   healthy: boolean;
+  /** How often it's polled, so the page can say "every 60 s". */
+  cadenceSeconds: number;
 }
 
 /** Pure: turns a stored hash into the API shape. Healthy = a successful poll within 3× the cadence. */
@@ -46,13 +53,18 @@ export function toSourceHealth(
   now: number = Date.now(),
 ): SourceHealth {
   const lastOkAt = hash.lastOkAt || null;
+  const lastError = hash.lastError || null; // cleared by the next good poll
+  const fresh = lastOkAt !== null && now - Date.parse(lastOkAt) <= cadenceSeconds * 3 * 1000;
+  const status = lastError ? "failing" : fresh ? "ok" : lastOkAt ? "stale" : "waiting";
   return {
     name,
     lastPollAt: hash.lastPollAt || null,
     lastOkAt,
-    lastError: hash.lastError || null,
+    lastError,
     lastCount: Number(hash.lastCount ?? 0),
     emittedTotal: Number(hash.emittedTotal ?? 0),
-    healthy: lastOkAt !== null && now - Date.parse(lastOkAt) <= cadenceSeconds * 3 * 1000,
+    status,
+    healthy: status === "ok",
+    cadenceSeconds,
   };
 }

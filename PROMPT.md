@@ -678,6 +678,8 @@ Each feature lists: **Goal · Depends on · Scope · Acceptance criteria · How 
 
 **What you'll learn:** aggregation pipelines · Redis sorted sets as leaderboards · data visualization basics · building a time-based animation.
 
+**As built (2026-12-20):** `/api/stats` also returns `totals` (quakes 24 h/7 d, open natural events, biggest, busiest hour); natural events count by their latest update (so Stats' "4 wildfires in 7 days" differs from the globe's "20 open"); hourly chart = current hour + 23 before. Source health gained `status` (a failed latest poll = `failing` at once). Category bars are HTML buttons (keyboard-friendly), not a chart library. The timeline renders ~12×/s with the playhead in a ref; the globe, list and ticker are memoised and the globe's accessors defined once (playback went from 9 to ~30 fps median on this laptop, dev build).
+
 ---
 
 ### F13: Production polish

@@ -165,6 +165,8 @@ MongoDB runs on host port **27018**, with one database per service.
 
 **GeoJSON rule:** coordinates are always `[longitude, latitude]`, with two numbers only. USGS sends a third number (depth), which is moved to `details.depthKm`.
 
+**Stats (F12, as built):** event-service `GET /stats` runs one aggregation (`statsPipeline` in `services/event-service/src/stats.ts`: `$match` last 7 days, no replays, no `open-meteo` → `$addFields at` (quakes: `time`, natural events: `sourceUpdatedAt`) → `$facet` 7d / 24h counts by category + quakes per hour with `$dateTrunc`), reads the top 10 from the Redis sorted set `rank:quakes:24h` (after `trimViews`), counts open EONET events (updated within 30 days, as on the globe), fills empty hours with 0, and caches the answer 60 s in `cache:stats`. Gateway: `GET /api/stats` is public. ingest-service's source health gained `status` (`ok`/`failing`/`stale`/`waiting`): a failed latest poll is `failing` at once.
+
 ## 6. The AI agent (F9–F11)
 
 - **We run the agent loop ourselves** with **LangGraph.js**, using **LangChain.js** building blocks: `ChatOllama` (a free local model through Ollama; a fake model in tests), tools defined with zod (`search_events`, `get_event`, `historical_quakes`, `get_weather`, `get_air_quality`, `get_user_places`, `search_knowledge`, and in F10 `add_watched_place`, which needs approval).

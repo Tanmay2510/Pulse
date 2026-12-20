@@ -97,7 +97,14 @@ describe("source health", () => {
   });
   it("is unhealthy when the last good poll is too old or never happened", () => {
     expect(toSourceHealth("usgs", { lastOkAt: "2026-12-18T11:50:00.000Z" }, 60, now).healthy).toBe(false);
-    expect(toSourceHealth("usgs", {}, 60, now)).toMatchObject({ healthy: false, lastOkAt: null, emittedTotal: 0 });
+    expect(toSourceHealth("usgs", {}, 60, now)).toMatchObject({ healthy: false, status: "waiting", lastOkAt: null, emittedTotal: 0 });
+    expect(toSourceHealth("usgs", { lastOkAt: "2026-12-18T11:50:00.000Z" }, 60, now).status).toBe("stale");
+  });
+
+  it("F12: a failed LATEST poll shows at once, even if the last good one is recent (e.g. network off)", () => {
+    const h = toSourceHealth("usgs", { lastOkAt: "2026-12-18T11:59:00.000Z", lastError: "2026-12-18T12:00:00.000Z fetch failed" }, 60, now);
+    expect(h).toMatchObject({ status: "failing", healthy: false, cadenceSeconds: 60 });
+    expect(toSourceHealth("usgs", { lastOkAt: "2026-12-18T11:59:30.000Z", lastError: "" }, 60, now).status).toBe("ok"); // cleared by a good poll
   });
 });
 

@@ -30,7 +30,8 @@ import {
 import { readingModel, readingToApi, weatherQuerySchema } from "./weather";
 import { eventModel } from "./model";
 import { saveEvent } from "./store";
-import { migrateViews, trimViews, updateViews } from "./views";
+import { VIEW_KEYS, migrateViews, trimViews, updateViews } from "./views";
+import { TOP_QUAKES, orderTopQuakes, shapeStats, statsPipeline, type FacetResult, type Stats } from "./stats";
 import { listQuerySchema, mongoFilter, nearQuerySchema, toApi } from "./logic";
 
 const SERVICE = "event-service";
@@ -45,6 +46,7 @@ const CACHE_SECONDS = 15;
 async function main() {
   const mongo = await connectMongo(config.MONGO_URL, "ep_events", logger);
   const Event = await eventModel(mongo);
+  const STATS_KEY = "cache:stats";
   const Reading = await readingModel(mongo);
 
   /**
@@ -144,6 +146,36 @@ async function main() {
     },
     routes: (app) => {
       // GET /events?window=24h&categories=earthquakes&minMagnitude=4.5
+      // F12: the big picture for the Stats page. Public (no personal data), cached 60 s.
+      app.get("/stats", async (_req, res) => {
+        const hit = await redis.get(STATS_KEY);
+        if (hit) {
+          res.json(JSON.parse(hit) as Stats);
+          return;
+        }
+        const now = Date.now();
+        await trimViews(redis, now); // drop quakes older than 24 h from the leaderboard first
+        const [facet] = (await Event.aggregate<FacetResult>(statsPipeline(now))) as FacetResult[];
+        const rank = await redis.zrevrange(VIEW_KEYS.rankQuakes, 0, TOP_QUAKES - 1, "WITHSCORES");
+        const ids = rank.filter((_, i) => i % 2 === 0);
+        const docs = await Event.find({ _id: { $in: ids } }, { title: 1, magnitude: 1, time: 1, location: 1, url: 1 }).lean();
+        const byId = new Map(
+          docs.map((d) => [
+            String(d._id),
+            { id: String(d._id), title: d.title, magnitude: d.magnitude, time: d.time.toISOString(), lat: d.location.coordinates[1], lon: d.location.coordinates[0], url: d.url ?? null },
+          ]),
+        );
+        const openNatural = await Event.countDocuments({
+          category: { $ne: "earthquakes" },
+          source: "eonet",
+          status: "open",
+          sourceUpdatedAt: { $gte: new Date(now - 30 * 24 * 3600_000) }, // same rule as the globe (F5)
+        });
+        const stats = shapeStats(facet ?? { "7d": [], "24h": [], perHour: [] }, orderTopQuakes(rank, byId), openNatural, now);
+        await redis.set(STATS_KEY, JSON.stringify(stats), "EX", 60);
+        res.json(stats);
+      });
+
       app.get("/events", async (req, res) => {
         const q = listQuerySchema.parse(req.query);
         const body = await cached("list", q, async () => {

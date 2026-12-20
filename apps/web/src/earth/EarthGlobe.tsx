@@ -1,4 +1,4 @@
-import { createElement, forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { createElement, forwardRef, memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import Globe, { type GlobeMethods } from "react-globe.gl";
 import { MapPin } from "lucide-react";
@@ -256,6 +256,10 @@ const EarthGlobe = forwardRef<EarthGlobeHandle, Props>(function EarthGlobe(props
     return ["rgba(255,255,255,0.45)", color]; // fades in from white (older) to the category colour (newest)
   }, []);
 
+  // Steady handlers: a NEW function on every render makes the globe redo all its points (F12 lesson).
+  const onPointHover = useCallback((d: object | null) => onHover(d ? (d as ApiEvent).id : null), [onHover]);
+  const onPointClick = useCallback((d: object) => onSelect((d as ApiEvent).id), [onSelect]);
+
   const ringColor = useCallback((d: object) => {
     const color = quakeColor((d as Ripple).magnitude);
     return (t: number) => `${color}${Math.round((1 - t) * 255).toString(16).padStart(2, "0")}`;
@@ -288,55 +292,55 @@ const EarthGlobe = forwardRef<EarthGlobeHandle, Props>(function EarthGlobe(props
           onGlobeReady={handleGlobeReady}
           // Quakes: a spike per quake, coloured and sized by magnitude.
           pointsData={events}
-          pointLat={(d) => latOf(d as ApiEvent)}
-          pointLng={(d) => lonOf(d as ApiEvent)}
-          pointAltitude={(d) => quakeAltitude((d as ApiEvent).magnitude)}
-          pointRadius={(d) => quakeRadius((d as ApiEvent).magnitude)}
-          pointColor={(d) => quakeColor((d as ApiEvent).magnitude)}
+          pointLat={A.pointLat}
+          pointLng={A.pointLng}
+          pointAltitude={A.pointAltitude}
+          pointRadius={A.pointRadius}
+          pointColor={A.pointColor}
           pointResolution={lowPower ? 5 : 10}
           // Merging into one mesh is faster but stops hover/click on single quakes, so only for huge lists.
           pointsMerge={events.length > 4000}
           pointsTransitionDuration={reducedMotion ? 0 : 300}
           pointLabel={pointLabel}
-          onPointHover={(d) => onHover(d ? (d as ApiEvent).id : null)}
-          onPointClick={(d) => onSelect((d as ApiEvent).id)}
+          onPointHover={onPointHover}
+          onPointClick={onPointClick}
           // Ripples for brand-new quakes.
           ringsData={reducedMotion ? [] : ripples}
-          ringLat={(d) => (d as Ripple).lat}
-          ringLng={(d) => (d as Ripple).lng}
+          ringLat={A.ringLat}
+          ringLng={A.ringLng}
           ringColor={ringColor}
-          ringMaxRadius={(d) => rippleRadius((d as Ripple).magnitude)}
-          ringPropagationSpeed={(d) => rippleRadius((d as Ripple).magnitude) / 1.2}
+          ringMaxRadius={A.ringMaxRadius}
+          ringPropagationSpeed={A.ringSpeed}
           ringRepeatPeriod={700}
           // Storm paths (F5).
           pathsData={paths}
-          pathPoints={(d) => (d as ApiEvent).track!.coordinates}
-          pathPointLat={(p) => (p as [number, number])[1]}
-          pathPointLng={(p) => (p as [number, number])[0]}
+          pathPoints={A.pathPoints}
+          pathPointLat={A.pathPointLat}
+          pathPointLng={A.pathPointLng}
           pathPointAlt={0.006}
           pathColor={pathColor}
           pathStroke={lowPower ? null : 3}
           pathTransitionDuration={reducedMotion ? 0 : 600}
-          pathLabel={(d) => `<div class="ep-tip"><strong>${escapeHtml((d as ApiEvent).title)}</strong><br><span>path · ${(d as ApiEvent).track!.coordinates.length} positions</span></div>`}
-          onPathClick={(d) => onSelect((d as ApiEvent).id)}
+          pathLabel={A.pathLabel}
+          onPathClick={onPointClick}
           // Natural-event markers (F5) and the ring on the highlighted (hovered or selected) event.
           // Watched places (F6): translucent radius circles. Redrawn instantly while the radius slider moves.
           polygonsData={circles}
-          polygonGeoJsonGeometry={(d) => (d as Circle).geometry as never}
-          polygonCapColor={(d) => ((d as Circle).focused ? "rgba(34,197,94,0.30)" : "rgba(34,197,94,0.14)")}
-          polygonSideColor={() => "rgba(0,0,0,0)"}
-          polygonStrokeColor={() => PLACE_COLOR}
-          polygonAltitude={(d) => ((d as Circle).focused ? 0.007 : 0.005)}
+          polygonGeoJsonGeometry={A.polygonGeometry}
+          polygonCapColor={A.polygonCapColor}
+          polygonSideColor={A.polygonSideColor}
+          polygonStrokeColor={A.polygonStrokeColor}
+          polygonAltitude={A.polygonAltitude}
           polygonsTransitionDuration={0}
           onPolygonClick={(_d, _e, coords) => onPickRef.current?.(coords.lat, coords.lng)}
           onGlobeClick={(coords) => onPickRef.current?.(coords.lat, coords.lng)}
           // Alert arcs (F7): a dashed line running from the event to your place.
           arcsData={props.arcs ?? NO_ARCS}
-          arcStartLat={(d) => (d as AlertArc).from.lat}
-          arcStartLng={(d) => (d as AlertArc).from.lon}
-          arcEndLat={(d) => (d as AlertArc).to.lat}
-          arcEndLng={(d) => (d as AlertArc).to.lon}
-          arcColor={() => ["#f43f5e", "#fb7185"]}
+          arcStartLat={A.arcStartLat}
+          arcStartLng={A.arcStartLng}
+          arcEndLat={A.arcEndLat}
+          arcEndLng={A.arcEndLng}
+          arcColor={A.arcColor}
           arcStroke={1.2}
           arcAltitudeAutoScale={0.6}
           arcDashLength={reducedMotion ? 1 : 0.35}
@@ -344,16 +348,12 @@ const EarthGlobe = forwardRef<EarthGlobeHandle, Props>(function EarthGlobe(props
           arcDashAnimateTime={reducedMotion ? 0 : 1600}
           arcsTransitionDuration={0}
           htmlElementsData={htmlData}
-          htmlLat={(d) => datumLat(d as HtmlDatum)}
-          htmlLng={(d) => datumLon(d as HtmlDatum)}
-          htmlAltitude={(d) => datumAltitude(d as HtmlDatum)}
+          htmlLat={A.htmlLat}
+          htmlLng={A.htmlLng}
+          htmlAltitude={A.htmlAltitude}
           htmlElement={makeHtmlElement}
           htmlTransitionDuration={0}
-          htmlElementVisibilityModifier={(element, isVisible) => {
-            element.style.opacity = isVisible ? "1" : "0";
-            // A marker behind the Earth must not catch clicks meant for the front.
-            element.style.pointerEvents = isVisible ? "" : "none";
-          }}
+          htmlElementVisibilityModifier={A.htmlVisibility}
         />
       )}
       {/* Soft glowing placeholder until the Earth photos have loaded. */}
@@ -367,7 +367,49 @@ const EarthGlobe = forwardRef<EarthGlobeHandle, Props>(function EarthGlobe(props
   );
 });
 
-export default EarthGlobe;
+// memo: skip re-rendering when nothing it's given has changed (F12: the timeline updates the page 60×/s).
+
+/**
+ * How the globe reads each item (position, size, colour…). Defined ONCE, outside the component:
+ * react-globe.gl recalculates (and re-animates) every point whenever one of these functions is a
+ * new object, which inline arrow functions are on every render. (Found while making the F12
+ * timeline smooth.)
+ */
+const A = {
+  pointLat: (d: object) => latOf(d as ApiEvent),
+  pointLng: (d: object) => lonOf(d as ApiEvent),
+  pointAltitude: (d: object) => quakeAltitude((d as ApiEvent).magnitude),
+  pointRadius: (d: object) => quakeRadius((d as ApiEvent).magnitude),
+  pointColor: (d: object) => quakeColor((d as ApiEvent).magnitude),
+  ringLat: (d: object) => (d as Ripple).lat,
+  ringLng: (d: object) => (d as Ripple).lng,
+  ringMaxRadius: (d: object) => rippleRadius((d as Ripple).magnitude),
+  ringSpeed: (d: object) => rippleRadius((d as Ripple).magnitude) / 1.2,
+  pathPoints: (d: object) => (d as ApiEvent).track!.coordinates,
+  pathPointLat: (p: unknown) => (p as [number, number])[1],
+  pathPointLng: (p: unknown) => (p as [number, number])[0],
+  pathLabel: (d: object) => `<div class="ep-tip"><strong>${escapeHtml((d as ApiEvent).title)}</strong><br><span>path · ${(d as ApiEvent).track!.coordinates.length} positions</span></div>`,
+  polygonGeometry: (d: object) => (d as Circle).geometry as never,
+  polygonCapColor: (d: object) => ((d as Circle).focused ? "rgba(34,197,94,0.30)" : "rgba(34,197,94,0.14)"),
+  polygonSideColor: () => "rgba(0,0,0,0)",
+  polygonStrokeColor: () => PLACE_COLOR,
+  polygonAltitude: (d: object) => ((d as Circle).focused ? 0.007 : 0.005),
+  arcStartLat: (d: object) => (d as AlertArc).from.lat,
+  arcStartLng: (d: object) => (d as AlertArc).from.lon,
+  arcEndLat: (d: object) => (d as AlertArc).to.lat,
+  arcEndLng: (d: object) => (d as AlertArc).to.lon,
+  arcColor: () => ["#f43f5e", "#fb7185"],
+  htmlLat: (d: object) => datumLat(d as HtmlDatum),
+  htmlLng: (d: object) => datumLon(d as HtmlDatum),
+  htmlAltitude: (d: object) => datumAltitude(d as HtmlDatum),
+  htmlVisibility: (element: HTMLElement, isVisible: boolean) => {
+    element.style.opacity = isVisible ? "1" : "0";
+    // A marker behind the Earth must not catch clicks meant for the front.
+    element.style.pointerEvents = isVisible ? "" : "none";
+  },
+};
+
+export default memo(EarthGlobe);
 
 const NO_ARCS: AlertArc[] = [];
 

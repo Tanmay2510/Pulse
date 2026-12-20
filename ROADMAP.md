@@ -18,10 +18,10 @@ We build **one feature at a time**. Each feature goes **Build → Test → Teach
 | F9 | AI risk briefings (LangGraph + LangChain agent, free local model) | F7 | ✅ | ✅ | ✅ [lesson](docs/learn/F9-ai-briefings.md) |
 | F10 | Human-in-the-loop approvals (LangGraph interrupts) | F9, F6 | ✅ | ✅ | ✅ [lesson](docs/learn/F10-approvals.md) |
 | F11 | Ask Earth Pulse (chat + Hugging Face RAG) | F9 | ✅ | ✅ | ✅ [lesson](docs/learn/F11-chat-rag.md) |
-| F12 | Stats and timeline | F2, F3 | ☐ | ☐ | ☐ |
+| F12 | Stats and timeline | F2, F3 | ✅ | ✅ | ✅ [lesson](docs/learn/F12-stats-timeline.md) |
 | F13 | Production polish (Docker images, audit, docs) | F0–F12 | ☐ | ☐ | ☐ |
 
-Mark a box by replacing `☐` with `✅`. **Current status: F0–F11 done (2026-12-20). Next up is F12.**
+Mark a box by replacing `☐` with `✅`. **Current status: F0–F12 done (2026-12-20). Next up is F13.**
 
 ## How each feature gets built
 
@@ -253,3 +253,25 @@ Add a dated line whenever something changes from the plan.
     - No marker is drawn at a `geo://` point (the globe only flies there).
     - The on-screen phone keyboard can't be emulated here (`interactive-widget=resizes-content` is set).
     - `place://` links, an approval inside a chat, and the 409/429/503 chat errors were not clicked live (covered by tests or code paths).
+- 2026-12-20 (**F12 built**):
+  - New: `GET /api/stats` (event-service: one aggregation with `$facet` + the Redis leaderboard, cached 60 s), source health `status`, the Stats page (stat cards, "Events by kind" bars that open a filtered Live Earth, quakes per hour, top 10, source health every 30 s), the Live Earth timeline ("Replay the last 24 h") and `?category=&window=` on Live Earth.
+  - Changes from the plan:
+    - Natural events count by their latest update in the range (the globe shows all open ones updated within 30 days, so the numbers differ on purpose).
+    - The hourly chart is the current hour + 23 before it; the 24 h total can include a few quakes from the partial hour before the first bar.
+    - Category bars are plain HTML buttons instead of a chart, so they work with the keyboard and screen readers.
+  - Performance work, found while running the timeline for real:
+    - The first version ran at **9 fps** while playing (idle globe 52–55 fps). Fixes:
+      - the shown events only change when a quake "happens" (binary search `countUpTo`);
+      - React redraws ~12×/s, not 60×/s;
+      - the globe, list and ticker are `memo`;
+      - the globe's ~25 inline accessor functions are now defined once. They made react-globe.gl redo every point on every render, and that was the big one.
+    - Result: ~30 fps median (33 ms frames), 17–18 fps average with spikes when points are added, on this 2-core laptop in the development build.
+  - Bugs found in the browser and fixed: "M M 5.8" (double prefix); a stray ":" in the chart tooltip; category bars and the range switch were under 40 px; `Timeline.tsx` and `timeline.ts` clashed on Windows (file names ignore case), so the logic file is `playback.ts`.
+  - Tested:
+    - 313 Vitest tests green (17 new: pipeline stages, counts, 24-hour fill, leaderboard order, totals, timeline range / up-to / crossed / binary search / 20 s playback / labels, bar order, `failing` status), type check clean.
+    - Spot-check against MongoDB with separate plain queries: quakes 24 h 198 = 198, 7 d 1,868 = 1,868, natural 7 d (storms 2, wildfires 4, ice 5) identical, open natural 37 = 37, top quakes identical, hourly sum 195 + 3 in the partial hour = 198.
+    - Bar click (keyboard Enter on Wildfires) opened Live Earth with only wildfires and 7 days.
+    - Timeline: played the day in ~21 s ending at 198 quakes = Stats; Right arrow +5 min, Page Up +1 h, End = now, Space on Play restarts from the start; a mouse drag moved 12:49 AM → 12:50 PM (61 → 152 quakes).
+    - Source health: with USGS pointed at a dead port, `/api/sources` said `failing` 2 s after the first failed poll and the Stats card showed "Failing · fetch failed"; after a normal restart it was "Healthy" again on the first good poll.
+    - Stats at 375 px: no horizontal scroll, every button ≥ 40 px.
+  - Not confirmed: touch dragging of the slider (a native range input, but not tried with a finger); a real network cut (simulated with a dead address for USGS only); the replay/private-weather exclusion live (none existed during testing; covered by the pipeline test); smoothness in a production build (to check in F13).

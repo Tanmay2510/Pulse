@@ -30,6 +30,7 @@ export function serviceRoutes(urls: {
     { name: "places", prefix: "/api/places", target: urls.PLACES_URL }, // F6
     { name: "places", prefix: "/api/geocode", target: urls.PLACES_URL }, // F6 (same service)
     { name: "events", prefix: "/api/weather", target: urls.EVENT_URL }, // F8 (event-service, logged in)
+    { name: "events", prefix: "/api/stats", target: urls.EVENT_URL }, // F12 (public)
     { name: "alerts", prefix: "/api/alerts", target: urls.ALERT_URL }, // F7
     { name: "alerts", prefix: "/api/notifications", target: urls.ALERT_URL }, // F7 (same service)
     { name: "agent", prefix: "/api/briefings", target: urls.AGENT_URL }, // F9
@@ -48,6 +49,8 @@ const PUBLIC_ROUTES: Array<{ method: string; path: RegExp }> = [
   // F2: anyone may look at the planet's events and the data-source health.
   { method: "GET", path: /^\/api\/events(\/[^/]+)?$/ },
   { method: "GET", path: /^\/api\/sources$/ },
+  // F12: the Stats page is public too (counts and rankings, nothing personal).
+  { method: "GET", path: /^\/api\/stats$/ },
 ];
 
 export function accessFor(method: string, path: string): Access {

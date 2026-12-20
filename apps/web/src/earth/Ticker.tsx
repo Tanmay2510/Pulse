@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { Radio } from "lucide-react";
 import { placeOf } from "./data";
 import { activityTime } from "./data";
@@ -6,7 +7,7 @@ import { categoryStyle, eventColor, isQuake } from "./categories";
 import type { ApiEvent } from "./types";
 
 /** The 5 most recent events, as chips over the globe. New live arrivals slide in at the front. */
-export function Ticker({ events, onSelect }: { events: ApiEvent[]; onSelect(id: string): void }) {
+export const Ticker = memo(function Ticker({ events, onSelect }: { events: ApiEvent[]; onSelect(id: string): void }) {
   const latest = events.slice(0, 5);
   if (latest.length === 0) return null;
   return (
@@ -34,4 +35,4 @@ export function Ticker({ events, onSelect }: { events: ApiEvent[]; onSelect(id: 
       </ol>
     </section>
   );
-}
+});
