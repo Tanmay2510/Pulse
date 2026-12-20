@@ -11,9 +11,13 @@ All screenshots are from the real app running on live data (December 2026). The 
 [Notifications](#5-alerts-and-notifications) ·
 [My Places](#6-my-places) ·
 [Briefings](#7-ai-briefings) ·
-[Ask Earth Pulse](#8-ask-earth-pulse-chat) ·
-[Stats](#9-stats) ·
-[On a phone](#10-on-a-phone)
+[Approvals](#8-human-approval-the-ai-asks-first) ·
+[Ask Earth Pulse](#9-ask-earth-pulse-chat) ·
+[Stats](#10-stats) ·
+[On a phone](#11-on-a-phone) ·
+[Light theme](#12-light-and-dark-theme) ·
+[Replaying a famous quake](#13-replaying-a-famous-quake) ·
+[Behind the scenes: Kafka](#14-behind-the-scenes-kafka-ui)
 
 ---
 
@@ -128,23 +132,46 @@ All screenshots are from the real app running on live data (December 2026). The 
 
 ## 7. AI briefings
 
-![Briefings page with the AI switched off](screenshots/briefings.jpg)
+| While the AI works | The finished briefing |
+|---|---|
+| ![Two briefings: one queued, one being written, with live progress](screenshots/briefing-writing.jpg) | ![A finished briefing: what happened, how close, how unusual, weather, what to do](screenshots/briefing-report.jpg) |
 
 **What it's for:** when something serious happens near one of your places, an **AI analyst running on your own computer** writes a short, sourced report. It covers what happened, how far away it was, whether it's unusual for that area, what the weather means, and sensible next steps.
 
-**What you can do:**
-- Filter by place, severity, or unread only.
-- **Approve or Deny suggestions.** The AI may suggest something like "watch the aftershock zone", but it **pauses and waits for your click** before changing anything (*human-in-the-loop*).
+**What you can see:**
+- **Live progress** while the AI works: "Reading the alerts…", "Checking quake history…", "Writing the briefing…". It takes a few minutes on a normal laptop.
+- The finished report, in five parts: **What happened**, **How close it is**, **How unusual this is here** (30 years of quake history), **Weather and air right now**, and **What you can do**.
+- A severity tag (e.g. *Extreme*) and a *New* tag until you've read it.
 
-> The screenshot shows the page with the AI **switched off**, which is the default. Alerts still work without it. To turn it on, install [Ollama](https://ollama.com), run `ollama pull qwen2.5:3b`, and set `AGENT_ENABLED=true` in `.env`.
+**What you can do:** open or hide a briefing, and filter by place, severity, or unread only.
+
+> These screenshots come from a replay of the 2024 Noto Peninsula earthquake (see section 13). The AI is **off by default**; alerts still work without it. To turn it on, install [Ollama](https://ollama.com), run `ollama pull qwen2.5:3b`, and set `AGENT_ENABLED=true` in `.env`.
 
 **Behind the scenes:** `agent-service` runs our own **LangGraph** agent on a free local model (**Ollama**, qwen2.5 3B). Its tools look up quake history, weather and nearby events. No paid AI service and no API keys are used.
 
 ---
 
-## 8. Ask Earth Pulse (chat)
+## 8. Human approval: the AI asks first
 
-![A chat answer about quakes near Japan, with links that fly the globe](screenshots/ask.jpg)
+| The AI asks | After you approve |
+|---|---|
+| ![The analyst asks before adding a watched place, with Approve and Deny buttons](screenshots/approval-card.jpg) | ![The approved place is added and the analyst finishes its answer](screenshots/approval-approved.jpg) |
+
+**What it's for:** the AI is allowed to *suggest* changes, such as watching a new area, but it can never change your account on its own.
+
+**What you can see:** a card saying exactly what the AI wants to do: the name, the size of the circle and where it is, with **Approve** and **Deny** buttons. Nothing changes until you choose.
+
+**What you can do:** approve it (the place is added to My Places and a pop-up confirms it) or deny it. Either way, the AI carries on and finishes its answer. The same card appears in briefings and in chat.
+
+**Behind the scenes:** this is called *human-in-the-loop*. The LangGraph agent stops at an `interrupt()` and saves its state in MongoDB. Your click resumes it from that exact point, even if the server restarted in between.
+
+---
+
+## 9. Ask Earth Pulse (chat)
+
+| Starting a chat | An answer |
+|---|---|
+| ![The empty Ask page with suggested questions](screenshots/ask-empty.jpg) | ![A chat answer about quakes near Japan, with links that fly the globe](screenshots/ask.jpg) |
 
 **What it's for:** asking questions in plain words, like "Why so many quakes near Japan today?" or "Have we seen anything like this before?"
 
@@ -153,13 +180,13 @@ All screenshots are from the real app running on live data (December 2026). The 
 - **"On the map" links** under the answer: click one and the globe flies to that event.
 - Earlier chats in the list on the left. They're saved, so a page refresh keeps them.
 
-**What you can do:** start a **New chat**, ask follow-up questions (it remembers the conversation), or delete old chats.
+**What you can do:** tap a **suggested question** or type your own, start a **New chat**, ask follow-up questions (it remembers the conversation), or delete old chats.
 
-**Behind the scenes:** before answering, the agent searches past events and briefings **by meaning, not just by matching words** (*RAG*). It uses a small **Hugging Face** model (`all-MiniLM-L6-v2`) that runs locally, so "big tremor" can find "M7.1 earthquake". This page also needs the AI switched on. The screenshot comes from a real test run with it on.
+**Behind the scenes:** before answering, the agent searches past events and briefings **by meaning, not just by matching words** (*RAG*). It uses a small **Hugging Face** model (`all-MiniLM-L6-v2`) that runs locally, so "big tremor" can find "M7.1 earthquake". This page also needs the AI switched on.
 
 ---
 
-## 9. Stats
+## 10. Stats
 
 ![Stats: number cards, events by kind, quakes per hour and the day's biggest quakes](screenshots/stats.jpg)
 
@@ -175,9 +202,11 @@ All screenshots are from the real app running on live data (December 2026). The 
 
 ---
 
-## 10. On a phone
+## 11. On a phone
 
-<img src="screenshots/phone.jpg" alt="Live Earth on a 375 px wide phone, with the bottom sheet and tab bar" width="280">
+| Live Earth | My Places | Stats |
+|---|---|---|
+| <img src="screenshots/phone.jpg" alt="Live Earth on a 375 px wide phone, with the bottom sheet and tab bar" width="240"> | <img src="screenshots/phone-places.jpg" alt="My Places on a phone, with the globe above the place cards" width="240"> | <img src="screenshots/phone-stats.jpg" alt="Stats on a phone, with the number cards in two columns" width="240"> |
 
 Every page works on a **375 px** phone screen, a tablet and a desktop, with no sideways scrolling.
 
@@ -186,6 +215,43 @@ Every page works on a **375 px** phone screen, a tablet and a desktop, with no s
 - Buttons are big enough to tap with a thumb.
 - Everything also works with a **keyboard** and **screen readers**. Every page passed an automatic accessibility check (axe-core) with zero issues.
 - Animations calm down if your device asks for *reduced motion*.
+
+---
+
+## 12. Light and dark theme
+
+![The Stats page in the light theme](screenshots/light-theme.jpg)
+
+Every page comes in a **dark** and a **light** theme. Switch with the ☀️ / 🌙 button at the top right. It starts in dark mode and remembers your choice next time.
+
+---
+
+## 13. Replaying a famous quake
+
+![The globe zoomed to Japan with replayed Noto Peninsula quakes marked REPLAY in the list](screenshots/replay-noto.jpg)
+
+**What it's for:** demos and testing. Real big quakes are rare (luckily), so one command replays a famous sequence through the whole system as if it were happening now:
+
+```powershell
+npm run replay -- --scenario noto-2024
+```
+
+**What you can see:** the 75 quakes of the 2024 Noto Peninsula sequence arrive live on the globe, sped up. Each one has a violet **REPLAY** tag. Alerts, briefings and approvals then react to them exactly as they would to real quakes. Replays are kept out of the Stats page and delete themselves after 24 hours.
+
+---
+
+## 14. Behind the scenes: Kafka UI
+
+![Kafka UI listing the project's topics and how many messages each holds](screenshots/kafka-ui.jpg)
+
+This isn't part of the website. It's the developer view of the system's "post office". **Kafka UI** (http://localhost:8080) shows every **topic**, the conveyor belt each kind of message travels on:
+
+- `geo.events.raw`: every new or updated event from USGS and NASA (3,834 messages here).
+- `alerts.created`: alerts for people's places.
+- `briefings.ready`: finished AI briefings, which the chat uses as its memory.
+- `places.changes`: places being added, edited or removed.
+- `weather.readings`: weather and air quality for each place.
+- Each topic has a matching `.dlq` (*dead-letter queue*), where a message goes after failing 3 times so it can't block the others. `npm run dlq` shows them.
 
 ---
 
