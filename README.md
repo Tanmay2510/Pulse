@@ -36,6 +36,8 @@ Earth Pulse streams real earthquakes, wildfires, storms, volcanoes, floods, weat
 | **Ask Earth Pulse** | **On a phone (375 px)** |
 | ![Ask: a chat answer with links that fly the globe](docs/screenshots/ask.jpg) | ![Live Earth on a phone with the bottom sheet](docs/screenshots/phone.jpg) |
 
+👉 **[See every page with screenshots and what it does → docs/FEATURES.md](docs/FEATURES.md)**
+
 ## How it fits together
 
 ```
@@ -182,6 +184,7 @@ Other useful commands:
 | [PROMPT.md](PROMPT.md) | The full spec: every feature with acceptance criteria |
 | [ROADMAP.md](ROADMAP.md) | Progress checklist and how each feature is built |
 | [CLAUDE.md](CLAUDE.md) | Working rules for Claude Code in this repo |
+| [docs/FEATURES.md](docs/FEATURES.md) | A page-by-page tour with screenshots: what each screen does |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Services, Kafka topics, Redis keys, Mongo collections |
 | [docs/API_CONTRACTS.md](docs/API_CONTRACTS.md) | REST endpoints, live socket events, Kafka message shapes |
 | [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md) | The public data feeds and how we use them |
