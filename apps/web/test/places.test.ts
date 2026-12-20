@@ -4,6 +4,7 @@ import { addPlace, draftPlace, isDraftId, patchPlace, removePlace, replacePlace,
 import type { Place, PlaceInput } from "../src/places/types";
 import { alertTitle } from "../src/alerts/api";
 import { aqiLevel, describeRange, weatherLabel } from "../src/places/weather";
+import { applyProgress, type Briefing } from "../src/briefings/api";
 
 describe("geodesicCircle (a place's radius on the round Earth)", () => {
   it("puts every point the chosen distance from the centre, as a closed ring", () => {
@@ -99,5 +100,16 @@ describe("weather on place cards (F8)", () => {
   it("describes a chart in words for screen readers", () => {
     expect(describeRange([8, 14.5, 11], "°C")).toBe("from 8 to 14.5 °C, now 11 °C");
     expect(describeRange([], "AQI")).toBe("no data yet");
+  });
+});
+
+describe("live briefing progress (F9)", () => {
+  const base = { id: "b1", status: "queued", progress: [{ at: "t0", label: "Queued" }] } as unknown as Briefing;
+  it("adds each new step once and updates the status", () => {
+    const step = { briefingId: "b1", status: "running" as const, label: "Checking quake history…", at: "t1" };
+    const once = applyProgress([base], step);
+    expect(once[0]).toMatchObject({ status: "running", progress: [{ at: "t0", label: "Queued" }, { at: "t1", label: "Checking quake history…" }] });
+    expect(applyProgress(once, step)[0]!.progress).toHaveLength(2); // the same message twice isn't doubled
+    expect(applyProgress([base], { ...step, briefingId: "other" })[0]).toBe(base);
   });
 });

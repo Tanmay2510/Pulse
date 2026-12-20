@@ -20,7 +20,7 @@ A lesson is written **after** its feature is built and tested.
 | F6 | [My Places](F6-my-places.md) | ✅ ready |
 | F7 | [Alerts and notifications](F7-alerts.md) | ✅ ready |
 | F8 | [Weather and air quality](F8-weather.md) | ✅ ready |
-| F9 | AI risk briefings | ⏳ after F9 |
+| F9 | [AI risk briefings](F9-ai-briefings.md) | ✅ ready |
 | F10 | Human-in-the-loop approvals | ⏳ after F10 |
 | F11 | Chatting with the agent | ⏳ after F11 |
 | F12 | Stats and the timeline | ⏳ after F12 |

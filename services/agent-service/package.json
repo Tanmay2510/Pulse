@@ -1,0 +1,19 @@
+{
+  "name": "@earth-pulse/agent-service",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Our own AI agent (LangGraph + LangChain on a free local model via Ollama): writes risk briefings for alerts (F9).",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "start": "tsx src/index.ts"
+  },
+  "dependencies": {
+    "@earth-pulse/common": "0.1.0",
+    "@langchain/core": "1.5.6",
+    "@langchain/langgraph": "1.8.1",
+    "@langchain/langgraph-checkpoint-mongodb": "2.0.0",
+    "@langchain/ollama": "1.3.2",
+    "zod": "4.6.7"
+  }
+}

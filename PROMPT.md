@@ -12,7 +12,7 @@ Related docs: [ARCHITECTURE](docs/ARCHITECTURE.md) · [API contracts](docs/API_C
 
 - It streams **real natural events** from free public feeds: earthquakes (USGS), wildfires, storms, volcanoes and floods (NASA EONET), and weather and air quality (Open-Meteo).
 - Users save **places they care about** (home, family's city, a trip destination).
-- When something happens near a saved place, they get a **live alert**. An **AI agent** (Claude) then writes a plain-language **risk briefing**: what happened, how far away, how unusual it is for that area, how the weather affects it, and sensible next steps.
+- When something happens near a saved place, they get a **live alert**. An **AI agent** (running on a free model on your own computer) then writes a plain-language **risk briefing**: what happened, how far away, how unusual it is for that area, how the weather affects it, and sensible next steps.
 - Users can also **chat with the agent** ("Why so many quakes near Japan today?").
 
 Everything updates **in real time** on a **spinning 3D Earth**, and the UI works on phones, tablets and desktops.
@@ -48,7 +48,7 @@ Demo without waiting for a real disaster: `npm run replay -- --scenario noto-202
 | Validation / config | **zod** |
 | Auth | JWT (`jsonwebtoken`) + `bcryptjs` |
 | Logging | pino |
-| AI agent | **LangGraph.js + LangChain.js** (our own agent loop), Claude `claude-opus-5-5` via `@langchain/anthropic` |
+| AI agent | **LangGraph.js + LangChain.js** (our own agent loop) on a **free local model via Ollama** (`@langchain/ollama`). No paid AI |
 | Embeddings / RAG | **Hugging Face** `Xenova/all-MiniLM-L6-v2` run locally with transformers.js (`@huggingface/transformers`) |
 | Tests | **Vitest** |
 | Local infra | **Docker Compose** (Mongo, Redis, Kafka, Kafka UI) |
@@ -138,11 +138,11 @@ Every feature goes through these steps, in order:
 
 ### 5.5 Data and safety rules
 
-- **No API keys are needed** for any data feed. The only key in the project is for Claude (F9+). The Hugging Face model runs locally and needs no key.
+- **No API keys and no paid services anywhere.** Every data feed is free, and the AI runs on free models on this computer (Ollama for the agent, Hugging Face for embeddings).
 - **Show attributions** in the UI footer and README: USGS, NASA EONET, Open-Meteo (CC BY 4.0) and NASA Blue Marble.
 - **Respect the feeds:** poll no faster than the cadences in [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md), and cache anything that is requested on demand.
 - **AI cost and safety:**
-  - Claude is off unless `AGENT_ENABLED=true`.
+  - The AI is off unless `AGENT_ENABLED=true`. It only ever uses a free local model (Ollama); no paid AI provider is used anywhere.
   - Briefings are debounced and capped per day, and each agent run has a token budget.
   - Every briefing ends with the "not an official warning" note.
 
@@ -515,15 +515,17 @@ Each feature lists: **Goal · Depends on · Scope · Acceptance criteria · How 
 
 ---
 
-### F9: AI risk briefings (LangGraph agent with Claude)
+### F9: AI risk briefings (LangGraph agent on a free local model)
 
 **Goal:** an AI agent investigates each meaningful alert and writes a clear, sourced risk briefing.
 
-**Depends on:** F7 (F8 is useful). Needs Claude credentials, which the user runs themselves: `ant auth login   # or set ANTHROPIC_API_KEY`. If Claude Code warns that its own `/login` is expiring, run `/login` first; otherwise Claude Code can switch to the Console sign-in and bill that account.
+**Depends on:** F7 (F8 is useful). Needs **Ollama** installed on this computer with a small model pulled (free; the user installs it, or approves the install). No accounts, keys or paid services.
 
 **Scope (`agent-service` :4006, DB `ep_agent`)**
 - **Our own agent, built with LangGraph.js + LangChain.js.** agent-service runs the agent loop itself (no hosted agent service).
-  - Model: Claude **`claude-opus-5-5`** through LangChain's `ChatAnthropic` (`@langchain/anthropic`). Packages: `@langchain/langgraph`, `@langchain/core`, `@langchain/anthropic`, `@langchain/langgraph-checkpoint-mongodb`. Pin exact versions when F9 starts.
+  - **The model:** a small open model running on this computer through **Ollama**, via LangChain's `ChatOllama` (`@langchain/ollama`). Free: no account, no key, no cost per use. Settings: `OLLAMA_URL` (default `http://localhost:11434`) and `OLLAMA_MODEL` (a small model that supports tool calling, around 3 billion parameters; chosen and tested at F9 start). One small factory (`src/agent/model.ts`) creates it, and tests swap in LangChain's fake chat model. **No paid AI provider is used.**
+  - On this laptop (2-core i5-7200U, 16 GB RAM, 2 GB GPU) expect slow answers (a briefing may take minutes). Because small local models are weaker, prompts stay short and explicit, the tool-round cap applies, and the `check` step's rubric catches missing pieces.
+  - Packages: `@langchain/langgraph`, `@langchain/core`, `@langchain/ollama`, `@langchain/langgraph-checkpoint-mongodb`. Pin exact versions when F9 starts.
   - Code lives in `services/agent-service/src/agent/*` (graph, nodes, tools, prompts), so the rest of the service doesn't depend on LangGraph details.
 - **Tools** (LangChain `tool()` with zod input schemas, run by agent-service):
   - `search_events(lat, lon, radius_km, since, categories)` and `get_event(id)` → event-service
@@ -536,9 +538,9 @@ Each feature lists: **Goal · Depends on · Scope · Acceptance criteria · How 
   START → research ⇄ tools → write → check ──pass──► END
                                         └─fail (once)─► write
   ```
-  - `research`: an "Earth analyst" system prompt; Claude decides which tools to call (`bindTools`), and the `tools` node (`ToolNode`) runs them, looping until it has enough, with a hard cap of 8 tool rounds.
+  - `research`: an "Earth analyst" system prompt; the model decides which tools to call (`bindTools`), and the `tools` node (`ToolNode`) runs them, looping until it has enough, with a hard cap of 8 tool rounds.
   - `write`: writes the markdown briefing from the gathered facts.
-  - `check`: a grader step. Claude scores the draft against the **rubric** and returns structured output (`withStructuredOutput`, zod) `{ pass, missing[] }`. If it fails, `write` runs once more with the missing items; after that it's accepted with a note. Rubric:
+  - `check`: a grader step. The model scores the draft against the **rubric** and returns structured output (`withStructuredOutput`, zod) `{ pass, missing[] }`. If it fails, `write` runs once more with the missing items; after that it's accepted with a note. Rubric:
     - event facts with source links
     - distance and direction from the place
     - historical context with real numbers from the tool
@@ -551,7 +553,7 @@ Each feature lists: **Goal · Depends on · Scope · Acceptance criteria · How 
   - Only severity ≥ moderate.
   - **Debounce** `debounce:briefing:{placeId}` (30 min). Alerts that land inside the window attach to the current briefing, so a quake swarm gives one report.
   - **Daily cap** counter `agent:daily:{YYYY-MM-DD}`.
-- **Cost guards:** `AGENT_ENABLED=false` (the default) keeps everything else working without credentials. Each run also has a token budget (`AGENT_RUN_MAX_TOKENS`, counted from the model's usage data); when it's reached, the run stops with status `failed` and a clear error.
+- **Load guards:** `AGENT_ENABLED=false` (the default) keeps everything else working with no AI at all. Each run has a token budget (`AGENT_RUN_MAX_TOKENS`, counted from the model's usage data) and a time limit; when either is reached, the run stops with status `failed` and a clear error. The model is free, so these protect the laptop's time and CPU, not money. Briefings run one at a time.
 - **Briefing** fields: `{ userId, placeId, placeName, alertIds[], eventIds[], status: queued|running|done|failed|skipped, progress[{at,label}], report (markdown), threadId, usage {inputTokens, outputTokens}, read, createdAt, completedAt, error? }`.
   - Progress labels such as "Checking quake history…" come from the graph's stream (`streamMode: "updates"`: which node finished, which tool was called) and are published live as `briefing:progress`.
   - When done, it produces **`briefings.ready`**. alert-service links the briefing to its alerts and notifies the user.
@@ -565,13 +567,16 @@ Each feature lists: **Goal · Depends on · Scope · Acceptance criteria · How 
 - [ ] A Noto replay with a watched place gives **exactly one** briefing (debounce), with live progress, a report that cites the historical-quake numbers and current weather, and the disclaimer.
 - [ ] The `check` step really runs: a draft missing the disclaimer is sent back to `write` (shown in a test with a fake model).
 - [ ] Killing agent-service mid-briefing and restarting it resumes from the last checkpoint instead of starting over (tools already run aren't repeated unless needed).
-- [ ] With `AGENT_ENABLED=false`, alerts still work and no Claude calls are made.
+- [ ] With `AGENT_ENABLED=false`, alerts still work and no AI model is called.
+- [ ] The briefing graph runs on the free local model (Ollama) and, in tests, on LangChain's fake model, with no code change between them.
 
 **How to test**
-- Automated (no Claude calls, no cost): run the graph with LangChain's fake chat model and an in-memory checkpointer (`MemorySaver`) to test the routing (research ⇄ tools, check pass/fail, the tool-round cap). Also test debounce/cap logic, tool input validation, the FDSN/weather summarizers, and node → progress-label mapping.
+- Automated (no AI model calls at all): run the graph with LangChain's fake chat model and an in-memory checkpointer (`MemorySaver`) to test the routing (research ⇄ tools, check pass/fail, the tool-round cap). Also test debounce/cap logic, tool input validation, the FDSN/weather summarizers, and node → progress-label mapping.
 - Try it yourself: before running, confirm credentials and the expected cost. Then run the Noto replay and watch the Briefings page.
 
 **What you'll learn:** what an AI agent is (a model that decides which tools to call) · LangChain (the building blocks: model, tools, prompts) vs LangGraph (the flowchart that runs them: state, nodes, edges) · tools and tool calls · checkpoints and resuming · a grader step that checks the agent's work against a rubric · streaming progress · debouncing and cost control · why AI output needs sources and disclaimers.
+
+**As built (2026-12-20):** model Qwen 2.5 3B via Ollama; graph `research ⇄ tools → gather → write → check`; code writes the facts sections (what happened, how close) and the sources, the model writes the judgement sections; the check = fixed rules + a model fact-check against the facts (JSON, zod); a 60 s wait before starting so a swarm makes one briefing; one briefing at a time; tests use our `ScriptedChatModel`.
 
 ---
 

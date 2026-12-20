@@ -21,6 +21,7 @@ export function serviceRoutes(urls: {
   INGEST_URL: string;
   PLACES_URL: string;
   ALERT_URL: string;
+  AGENT_URL: string;
 }): ServiceRoute[] {
   return [
     { name: "auth", prefix: "/api/auth", target: urls.AUTH_URL },
@@ -31,6 +32,7 @@ export function serviceRoutes(urls: {
     { name: "events", prefix: "/api/weather", target: urls.EVENT_URL }, // F8 (event-service, logged in)
     { name: "alerts", prefix: "/api/alerts", target: urls.ALERT_URL }, // F7
     { name: "alerts", prefix: "/api/notifications", target: urls.ALERT_URL }, // F7 (same service)
+    { name: "agent", prefix: "/api/briefings", target: urls.AGENT_URL }, // F9
   ];
 }
 

@@ -19,7 +19,7 @@
     "infra:reset": "docker compose down -v",
     "infra:status": "docker compose ps",
     "topics": "docker compose run --rm kafka-init",
-    "dev": "concurrently -k -n auth,ingest,places,event,alert,gateway,web -c blue,yellow,red,cyan,white,magenta,green \"npm run dev -w @earth-pulse/auth-service\" \"npm run dev -w @earth-pulse/ingest-service\" \"npm run dev -w @earth-pulse/places-service\" \"npm run dev -w @earth-pulse/event-service\" \"npm run dev -w @earth-pulse/alert-service\" \"npm run dev -w @earth-pulse/gateway\" \"npm run dev -w @earth-pulse/web\"",
+    "dev": "concurrently -k -n auth,ingest,places,event,alert,agent,gateway,web -c blue,yellow,red,cyan,white,gray,magenta,green \"npm run dev -w @earth-pulse/auth-service\" \"npm run dev -w @earth-pulse/ingest-service\" \"npm run dev -w @earth-pulse/places-service\" \"npm run dev -w @earth-pulse/event-service\" \"npm run dev -w @earth-pulse/alert-service\" \"npm run dev -w @earth-pulse/agent-service\" \"npm run dev -w @earth-pulse/gateway\" \"npm run dev -w @earth-pulse/web\"",
     "dev:template": "npm run dev -w @earth-pulse/template-service",
     "replay": "npm run start -w @earth-pulse/replayer --",
     "typecheck": "tsc -p tsconfig.json && tsc -p apps/web/tsconfig.json",

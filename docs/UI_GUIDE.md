@@ -86,6 +86,10 @@ Built with `react-globe.gl` and lazy-loaded so the first page paint is fast.
   - On phones the globe shifts up while the bottom sheet covers part of it.
   - The selected quake is in the URL (`/?event=<id>`), so links can open it directly.
   - Points are merged only above 4,000, to keep hover and click.
+- **As built in F9:**
+  - Briefings page: cards with status (Waiting / Writing… / Ready / Failed / Skipped), severity, the biggest alert, live progress steps while writing, and a "Read the briefing" toggle that shows the Markdown report (links open in a new tab) and marks it read. Filters: place, severity, unread. A banner explains when the AI is switched off. `?id=` opens and scrolls to one briefing.
+  - Reports end with a note that an AI on this computer wrote them and can make mistakes.
+  - "Briefing" buttons on place-card alerts, and "Read the AI briefing for …" on Live Earth's event details.
 - **As built in F8:**
   - Place cards show the current conditions (temperature, weather in words, gusts, an AQI chip coloured by the EPA band) and three sparklines for the last 48 h (Recharts, loaded only when needed). Each chart has a text description for screen readers ("from 6 to 14 °C, now 10.4 °C"); tooltips follow the light/dark theme.
   - "Extreme weather" and "Air quality" are new hazard chips for places (on by default for new places).

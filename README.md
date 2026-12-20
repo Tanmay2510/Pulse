@@ -6,7 +6,7 @@ Earth Pulse streams real earthquakes, wildfires, storms, volcanoes, floods, weat
 
 1. Save the places that matter to you: home, family, a trip.
 2. When something happens near one of them, you get a live alert.
-3. An AI agent (Claude) then writes a plain-language risk briefing: what happened, how far away, how unusual it is there, what the weather means, and sensible next steps.
+3. An AI agent (running on a free model on your own computer) then writes a plain-language risk briefing: what happened, how far away, how unusual it is there, what the weather means, and sensible next steps.
 
 > ⚠️ Earth Pulse is an informational learning project, **not an official warning system**. Always follow your local authorities.
 
@@ -22,6 +22,7 @@ Earth Pulse streams real earthquakes, wildfires, storms, volcanoes, floods, weat
 - **F6 (My Places):** save places to watch (search or pick on the globe), each with its own radius, quake size and hazards; edit, delete and undo feel instant.
 - **F7 (Alerts):** when an event happens near one of your places, you get a live toast, a bell notification and an arc on the globe, with no duplicates.
 - **F8 (Weather and air quality):** live weather and air quality for each place, 48-hour charts, and alerts on extreme wind, heat, cold, rain or bad air.
+- **F9 (AI briefings):** our own LangGraph agent, running on a free model on your computer, looks up quake history, weather and nearby events and writes a short, sourced risk briefing for serious alerts (off by default).
 
 ## What it's built with
 
@@ -32,7 +33,7 @@ Earth Pulse streams real earthquakes, wildfires, storms, volcanoes, floods, weat
 | Database | MongoDB 7 (GeoJSON + 2dsphere indexes, time-series collections) |
 | Messaging | Apache Kafka (KRaft), including a compacted topic |
 | Speed layer | Redis 7: GEO search, rankings, caching, rate limits, pub/sub |
-| AI agent | **LangGraph.js + LangChain.js** agent (our own loop) using Claude `claude-opus-5-5`, with tools, checkpoints and human approval |
+| AI agent | **LangGraph.js + LangChain.js** agent (our own loop) with tools, checkpoints and human approval, running on a **free local model (Ollama)**. No paid AI |
 | Embeddings / RAG | **Hugging Face** `all-MiniLM-L6-v2` run locally with transformers.js |
 | Infra | Docker Compose |
 
@@ -43,7 +44,7 @@ How the pieces fit together: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). New t
 - **Node.js 26** (`node -v`)
 - **Docker Desktop**, installed and **running** (`docker info` should work)
 - **Git**
-- For the AI features only (F9+): Claude credentials. Run `ant auth login`, or set `ANTHROPIC_API_KEY`.
+- For the AI features only (F9+): **[Ollama](https://ollama.com/)** with a small model (free, runs on your computer). No accounts or API keys needed anywhere.
 
 > This project's MongoDB and Redis run in Docker on ports **27018** and **6380**, so they don't clash with a MongoDB or Redis already installed on your machine (27017 / 6379).
 

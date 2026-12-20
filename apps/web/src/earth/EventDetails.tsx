@@ -1,10 +1,12 @@
 import { Link } from "react-router";
-import { ArrowLeft, ExternalLink, MapPin, Waves } from "lucide-react";
+import { ArrowLeft, ExternalLink, FileText, MapPin, Waves } from "lucide-react";
 import { cn } from "../lib/cn";
 import { placeOf } from "./data";
 import { formatCoords, formatMagnitude, formatSize, localTime, relativeTime } from "./format";
 import { SEVERITY_STYLE } from "./style";
 import { EventBadge, categoryStyle, isQuake } from "./categories";
+import { useAuth } from "../auth/AuthProvider";
+import { useEventAlerts } from "../briefings/api";
 import { latOf, lonOf, type ApiEvent } from "./types";
 
 /** Everything we know about one event: a quake, or a natural event (F5). */
@@ -21,6 +23,22 @@ function BackButton({ onBack }: { onBack(): void }) {
     >
       <ArrowLeft size={16} aria-hidden /> All events
     </button>
+  );
+}
+
+/** If this event alerted one of your places and the AI wrote a briefing, link to it (F9). */
+function BriefingLink({ eventId }: { eventId: string }) {
+  const { state } = useAuth();
+  const alerts = useEventAlerts(eventId, state.status === "authenticated");
+  const withBriefing = alerts.data?.find((a) => a.briefingId);
+  if (!withBriefing) return null;
+  return (
+    <Link
+      to={`/briefings?id=${encodeURIComponent(withBriefing.briefingId!)}`}
+      className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg border border-accent/50 bg-accent/10 px-4 text-sm font-medium text-accent hover:bg-accent/15"
+    >
+      <FileText size={16} aria-hidden /> Read the AI briefing for {withBriefing.placeName}
+    </Link>
   );
 }
 
@@ -90,6 +108,7 @@ function NaturalDetails({ event, onBack }: { event: ApiEvent; onBack(): void }) 
 
       {/* The panel is narrow even on big screens, so: one full-width action, then the two links side by side. */}
       <div className="mt-6 flex flex-col gap-2">
+        <BriefingLink eventId={event.id} />
         <div className="flex">
           <WatchLink event={event} />
         </div>
@@ -164,7 +183,10 @@ function QuakeDetails({ event, onBack }: { event: ApiEvent; onBack(): void }) {
         </section>
       )}
 
-      <div className="mt-6 flex flex-col gap-2 sm:flex-row">
+      <div className="mt-4">
+        <BriefingLink eventId={event.id} />
+      </div>
+      <div className="mt-2 flex flex-col gap-2 sm:flex-row">
         <WatchLink event={event} />
         {event.url && <OutLink href={event.url}>USGS page</OutLink>}
       </div>

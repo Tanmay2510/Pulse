@@ -1,17 +1,9 @@
 import { Link } from "react-router";
-import { ChartColumn, Compass, FileText, MessageCircle } from "lucide-react";
+import { ChartColumn, Compass, MessageCircle } from "lucide-react";
 import { ComingSoon } from "../components/ComingSoon";
 
 const linkButton =
   "inline-flex h-10 items-center rounded-lg border border-border px-4 text-sm font-medium hover:bg-surface-2";
-
-export function BriefingsPage() {
-  return (
-    <ComingSoon icon={FileText} title="Briefings" feature="F9">
-      When something happens near one of your places, an AI analyst writes you a plain-language risk briefing here.
-    </ComingSoon>
-  );
-}
 
 export function AskPage() {
   return (

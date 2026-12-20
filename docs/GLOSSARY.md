@@ -13,7 +13,7 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 ## A
 
 **AI agent** [F9]: an AI model that doesn't just answer once. It *decides which tools to use*, uses them, reads the results, and keeps going until the job is done, like a research assistant who can look things up.
-*In Earth Pulse:* Claude investigates an alert by calling our tools (quake history, weather, nearby events), then writes a briefing.
+*In Earth Pulse:* a free local model investigates an alert by calling our tools (quake history, weather, nearby events), then writes a briefing.
 
 **Access token** [F1]: the short-lived "visitor pass" (a JWT, 15 minutes) the browser sends with each request as `Authorization: Bearer <token>`. Kept only in memory, so closing the tab forgets it.
 
@@ -74,7 +74,7 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 **Checkpointer (LangGraph)** [F9]: saves an agent's progress after every step, like a video game's save point. If the program crashes, it carries on from the last save instead of starting over.
 *In Earth Pulse:* LangGraph saves each briefing's and chat's progress in MongoDB (`ep_agent`).
 
-**Claude** [F9]: Anthropic's AI model. We use the model `claude-opus-5-5`.
+**Claude**: Anthropic's paid AI model. *Not used in Earth Pulse:* the agent runs only on free local models (see Ollama), by the user's choice (2026-12-20).
 
 **CLI (command-line interface)** [F4]: a program you run by typing a command in a terminal and steer with flags such as `--speed 600`. Like a TV remote instead of a whole menu.
 *In Earth Pulse:* `npm run replay -- --scenario noto-2024` runs the replayer.
@@ -98,6 +98,9 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 **Container** [F0]: a sealed box that holds a program plus everything it needs to run, so it works the same on any computer. Like a lunchbox packed with the whole meal.
 
 **Camera (3D)** [F3]: the imaginary eye looking at a 3D scene. Moving it is how you "fly" around the globe; its *altitude* is how far above the surface it is.
+
+**Context window** [F9]: how much text a model can keep in mind at once. Small models have short ones.
+*In Earth Pulse:* tool results are summarised and clipped before the model sees them.
 
 **CQRS (command/query split)** [F7]: keeping the data you WRITE (the official copy) separate from copies shaped for fast READING (read models).
 *In Earth Pulse:* places-service owns places in MongoDB; alert-service keeps its own read-only copy in Redis, built from Kafka.
@@ -191,6 +194,9 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 
 ## H
 
+**Hallucination (AI)** [F9]: when an AI model states something false with confidence, such as an invented number or date.
+*In Earth Pulse:* prompts say "use only the facts given", tools supply real numbers, and the check step looks for invented figures.
+
 **Haversine distance** [F0]: the formula for the distance between two points on a sphere (the Earth).
 
 **Hash function (SHA-256)** [F1]: turns any text into a fixed-length fingerprint. The same input always gives the same fingerprint, but you can't work backwards from it. bcrypt is a *slow* hash made for passwords; SHA-256 is a *fast* one.
@@ -221,6 +227,9 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 
 ## J
 
+**Job queue / worker** [F9]: a list of jobs waiting to be done, and a loop that does them one by one.
+*In Earth Pulse:* new briefings are queued in MongoDB; one worker writes them one at a time, so the laptop isn't overloaded.
+
 **JSON** [F0]: a simple text format for data: `{"name": "Tokyo", "lat": 35.68}`.
 
 **JWT (JSON Web Token)** [F1]: a signed "visitor pass" the server gives you after login. You show it with each request. It expires (ours after 15 min) and is renewed with a **refresh token**.
@@ -237,8 +246,8 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 
 ## L
 
-**LangChain** [F9]: a library of building blocks for AI apps: a common way to talk to models (like Claude), define tools, write prompts and use embeddings. We use the TypeScript version, LangChain.js.
-*In Earth Pulse:* `@langchain/anthropic` talks to Claude, and our tools are LangChain tools checked by zod.
+**LangChain** [F9]: a library of building blocks for AI apps: a common way to talk to AI models (local or hosted), define tools, write prompts and use embeddings. We use the TypeScript version, LangChain.js.
+*In Earth Pulse:* `ChatOllama` talks to the free local model; our tools are LangChain tools checked by zod.
 
 **LangGraph** [F9]: a library, built on LangChain, for running AI agents as a **graph** (flowchart) of steps, with saving (checkpoints) and pausing for humans (interrupts). LangChain gives the bricks; LangGraph is the plan for how they're put together.
 *In Earth Pulse:* agent-service runs the briefing, approval and chat agents as LangGraph graphs.
@@ -251,6 +260,9 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 **Leader lock / leader election** [F2]: a short-lived Redis key that says "I'm the one doing this job", so two copies of a service don't both do it. The holder renews it every 30 s; if it crashes, the key expires (90 s) and another copy takes over.
 *In Earth Pulse:* `lock:ingest:leader`. Only the leader polls USGS.
 
+**LLM (large language model)** [F9]: an AI model trained on lots of text that can read and write language, like the small open models Ollama runs (or big hosted ones such as Claude or GPT).
+*In Earth Pulse:* the part of the agent that decides which tools to call and writes the briefing.
+
 **Lua script (Redis)** [F2]: a tiny program that runs *inside* Redis as one uninterruptible step, e.g. "if I still own the lock, extend it", so nobody can sneak in between the check and the change.
 
 **Logger** [F0]: code that writes what a program is doing (and its errors) so you can follow along. We use pino.
@@ -260,6 +272,9 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 **Magnitude** [F2]: how strong an earthquake is. Each +1 is about 32× more energy.
 
 **Managed Agents (Claude)**: an Anthropic service that runs an AI agent's loop on Anthropic's servers. *Not used in Earth Pulse:* we chose to build our own agent loop with LangGraph instead (decided 2026-12-19), to learn how agents work inside.
+
+**Markdown** [F9]: a simple way to format text with symbols: ## for headings, - for lists, [text](link) for links.
+*In Earth Pulse:* the agent writes briefings in Markdown and the website displays them nicely.
 
 **MERN**: **M**ongoDB + **E**xpress + **R**eact + **N**ode.js, a popular JavaScript stack.
 
@@ -272,6 +287,9 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 
 **Migration (data)** [F5]: a one-time change that moves existing data into a new shape, so the new code can use it.
 *In Earth Pulse:* event-service moved the old Redis key `time:events:active` to `until:events:active` when it started.
+
+**Model provider** [F9]: which company or program supplies the AI model. Keeping it a setting means you can switch without changing the agent.
+*In Earth Pulse:* Ollama, running on this computer (free). Tests use a fake model instead.
 
 **MongoDB** [F0]: a database that stores data as flexible JSON-like **documents**. Good with location data. The "M" in MERN.
 **Mongoose** [F1]: a Node.js library that makes MongoDB easier to use, with schemas.
@@ -290,6 +308,9 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 ## O
 
 **Offset** [F0, F2]: a message's position number in a Kafka partition. Consumers remember their offset like a bookmark.
+
+**Ollama** [F9]: a free program that runs open AI models on your own computer, with no account and no cost per use. Slower and less capable than big hosted models on a normal laptop.
+*In Earth Pulse:* the agent's "brain" (via LangChain's ChatOllama). Everything stays free.
 
 **Optimistic update** [F6]: the UI shows your change immediately, assuming it will work, and undoes it if the server says no.
 
@@ -310,6 +331,9 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 
 **Private event** [F8]: an event that belongs to one person's place, so it's stored and alerted like any other but never shown publicly.
 *In Earth Pulse:* extreme weather measured at your place (it would reveal where your place is).
+
+**Prompt / system prompt** [F9]: the instructions given to an AI model. The system prompt sets its role and rules ("You are an Earth analyst… never invent numbers").
+*In Earth Pulse:* each step of the agent (research, write, check) has its own short prompt.
 
 **Protected route** [F1]: a page that needs you to be logged in. If you aren't, you're sent to the login page and brought back afterwards.
 *In Earth Pulse:* My Places, Briefings and Ask.
@@ -334,7 +358,7 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 ## R
 
 **RAG (retrieval-augmented generation)** [F11]: before the AI answers, we first *look up* relevant facts and hand them to it, so it answers from real data instead of memory. Like an open-book exam.
-*In Earth Pulse:* the chat's `search_knowledge` tool finds related briefings and quakes by meaning (using embeddings) and gives them to Claude.
+*In Earth Pulse:* the chat's `search_knowledge` tool finds related briefings and quakes by meaning (using embeddings) and gives them to the model.
 
 **Rate limiting** [F1]: capping how many requests someone can make per minute, to stop abuse.
 
@@ -364,6 +388,9 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 **Responsive design** [F1]: one website that rearranges itself to fit phones, tablets and desktops.
 
 **REST** [F1]: a common style of API using URLs and HTTP methods: GET (read), POST (create), PATCH (update), DELETE.
+
+**Rubric** [F9]: a checklist of what a good answer must contain, used to grade work.
+*In Earth Pulse:* every briefing must have source links, the distance, real history numbers, the weather, practical steps and the "not an official warning" note; the check step grades the draft against it.
 
 ## S
 
@@ -419,6 +446,9 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 
 **Toggle button** [F5]: a button that stays pressed or unpressed, like a light switch. Screen readers learn its state from `aria-pressed`.
 *In Earth Pulse:* the category filter chips.
+
+**Token (AI)** [F9]: a small piece of text (roughly ¾ of a word) that AI models read and write. Counting tokens measures how much work a model did.
+*In Earth Pulse:* each briefing has a token budget, so a confused model can't run forever.
 
 **Tombstone** [F6]: a message with an empty value meaning "this key was deleted". In a compacted topic it removes the item.
 

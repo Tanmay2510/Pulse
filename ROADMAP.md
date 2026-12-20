@@ -15,13 +15,13 @@ We build **one feature at a time**. Each feature goes **Build → Test → Teach
 | F6 | My Places | F1, F3 | ✅ | ✅ | ✅ [lesson](docs/learn/F6-my-places.md) |
 | F7 | Alerts and notifications | F2, F6 | ✅ | ✅ | ✅ [lesson](docs/learn/F7-alerts.md) |
 | F8 | Weather and air quality | F6, F7 | ✅ | ✅ | ✅ [lesson](docs/learn/F8-weather.md) |
-| F9 | AI risk briefings (LangGraph + LangChain agent, Claude) | F7 | ☐ | ☐ | ☐ |
+| F9 | AI risk briefings (LangGraph + LangChain agent, free local model) | F7 | ✅ | ✅ | ✅ [lesson](docs/learn/F9-ai-briefings.md) |
 | F10 | Human-in-the-loop approvals (LangGraph interrupts) | F9, F6 | ☐ | ☐ | ☐ |
 | F11 | Ask Earth Pulse (chat + Hugging Face RAG) | F9 | ☐ | ☐ | ☐ |
 | F12 | Stats and timeline | F2, F3 | ☐ | ☐ | ☐ |
 | F13 | Production polish (Docker images, audit, docs) | F0–F12 | ☐ | ☐ | ☐ |
 
-Mark a box by replacing `☐` with `✅`. **Current status: F0–F8 done (2026-12-19). Next up is F9.**
+Mark a box by replacing `☐` with `✅`. **Current status: F0–F9 done (2026-12-20). Next up is F10.**
 
 ## How each feature gets built
 
@@ -197,3 +197,20 @@ Add a dated line whenever something changes from the plan.
     - Browser: current conditions, AQI chip, three sparklines with tooltips (48 h of synthetic readings were inserted for the screenshot), credit line; phone 375 fits, no horizontal scroll.
     - All test data deleted afterwards (account, places, alerts, 98 readings, 2 weather events).
   - Not confirmed: a real extreme (none happened; covered by tests and the forced run). Recharts needed one page reload the first time (Vite preparing the new library), which only happens once in development.
+- 2026-12-20 (**AI model decision**): F9–F11 run on a **free local model by default**, with Claude optional. The model is a setting (`AGENT_MODEL_PROVIDER`: `ollama` default, `claude` optional, `fake` for tests); LangChain makes the swap a one-line change, so the LangGraph agent is the same either way. Why: the user wants to avoid paying for AI while learning. Trade-off: this laptop (2-core i5-7200U, 16 GB RAM, 2 GB GPU) can only run small models, slowly, with weaker tool use than Claude. Installing Ollama and pulling a model happen only with the user's OK.
+- 2026-12-20 (**free models only**): the user decided the AI features use **only free models**: the paid Claude option is dropped (no `@langchain/anthropic`, no API keys). The agent runs on a small local model through Ollama; tests use LangChain's fake model. This replaces the "Claude optional" note above.
+- 2026-12-20 (**F9 built**):
+  - New: `agent-service` (:4006, DB `ep_agent`): our own LangGraph agent (`research ⇄ tools → gather → write → check`) on **Qwen 2.5 3B via Ollama** (free, local; LangChain `ChatOllama`), six zod-checked tools (cached in Redis), a MongoDB checkpointer (`checkpoints`, `checkpoint_writes`), a one-at-a-time worker, debounce + daily cap + token budget + time limit, live progress, `briefings.ready` → alert-service links alerts and notifies. Web: Briefings page (live steps, Markdown report, filters, mark read), "Briefing" links on place-card alerts and "Read the AI briefing" on Live Earth. Gateway `/api/briefings`.
+  - Ollama 0.40.24 installed (user-scoped) and `qwen2.5:3b` pulled, with the user's OK. The download needed care: winget's partial file was unusable (Delivery Optimization fills it out of order: a resumed copy failed the SHA-256 check and was **not** run), so the installer was downloaded again, verified against the official SHA-256 and Ollama's code signature, then installed silently. The network dropped twice (resumed both times).
+  - Changes from the plan, learned from the real runs:
+    - A `gather` node fetches essential facts a small model forgets.
+    - **Code writes the facts sections** ("What happened", "How close it is", biggest first, real alert count) and **the Sources list**; the model writes only the judgement sections, with standard safety guidance in its prompt. First run (model wrote everything): wrong lead quake, a 200 km/23 km contradiction, an invented record, no links. Third run: correct lead (M7.5, 5 km N), real history numbers, sound advice.
+    - The model's review became a **fact-check against the facts** (unsupported claims), combined with fixed rules; the model's earlier free-form review flagged sections that were present.
+    - Our own `ScriptedChatModel` (on LangChain's `BaseChatModel`) replaces LangChain's fake models in tests, because those always return their first reply.
+    - Briefings wait `BRIEFING_DELAY_SECONDS` (60) so a swarm lands in one briefing; `/api/alerts` gained `eventId`.
+  - Bugs caught: a too-easy history rule ("M7.5 quake" counted as a quake count); the alert count used the 25 kept copies instead of the real 40; the notification summary kept Markdown symbols.
+  - Tested:
+    - 258 Vitest tests green (29 new; graph routing, rewrite on missing disclaimer, rewrite cap, gather safety net, bad tool input, **crash + resume without repeating tools**), type check clean.
+    - AI off: an alert arrived, no briefing was created, `aiEnabled: false` shown.
+    - Real runs on the local model: Noto replay + Wajima (150 km) → **39 alerts, exactly 1 briefing**; the model chose 4 tools itself; **agent-service restarted mid-write and resumed** ("Resuming where it stopped…") without re-running tools; done in ~10 min (9.6k tokens in, 1.1k out). Two more places (Anamizu, Suzu) → one briefing each; 119 alerts linked; 3 "briefing ready" notifications; "Read the AI briefing" on Live Earth; phone 375 fits. All test data deleted.
+  - Known limits: a small local model is slow (9–10 min) and the fact-check sometimes flags things for you to double-check; the report always says it can make mistakes and ends with the disclaimer. The AI is off by default (`AGENT_ENABLED=false`).

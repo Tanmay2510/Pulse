@@ -28,7 +28,7 @@
    alert  ─► alerts.created   ─► agent-service (group agent-briefings)
    agent  ─► briefings.ready  ─► alert-service (group alert-briefings)
 
- agent-service = LangGraph graphs (our own agent loop) ──► Claude API (claude-opus-5-5, via LangChain)
+ agent-service = LangGraph graphs (our own agent loop) ──► Ollama (free local model on this computer) · fake model in tests
                └─ Hugging Face MiniLM embeddings, run locally (RAG for chat)
 ```
 
@@ -128,10 +128,9 @@ Redis runs on host port **6380**. TTL means the key deletes itself after that ti
 | `place:{placeId}` | string (JSON) | — | alert-service | Place rules + owner, for matching |
 | `alert:dedup:{placeId}:{eventId}` | string | 7 d | alert-service | Fast duplicate-alert guard |
 | `debounce:briefing:{placeId}` | string → briefingId | 30 min | agent-service | One briefing per place per 30 min |
-| `agent:daily:{YYYY-MM-DD}` | string (counter) | 48 h | agent-service | Daily briefing cap |
+| `agent:daily:{YYYY-MM-DD}` | string (counter) | 48 h | agent-service | Daily briefing cap (over it: the briefing is created as `skipped`) |
 | `cache:weather:{lat}:{lon}` / `cache:aq:{lat}:{lon}` | string (JSON) | 15 min | agent-service | Agent tool cache |
 | `cache:fdsn:{hash}` | string (JSON) | 24 h | agent-service | Historical-quake tool cache |
-| `lock:agent-run:{threadId}` | string | 60 s (renewed) | agent-service | Only one copy runs (or resumes) a given graph thread at a time |
 
 ### Weather and private events (F8)
 
@@ -168,12 +167,14 @@ MongoDB runs on host port **27018**, with one database per service.
 
 ## 6. The AI agent (F9–F11)
 
-- **We run the agent loop ourselves** with **LangGraph.js**, using **LangChain.js** building blocks: `ChatAnthropic` (`claude-opus-5-5`), tools defined with zod (`search_events`, `get_event`, `historical_quakes`, `get_weather`, `get_air_quality`, `get_user_places`, `search_knowledge`, and in F10 `add_watched_place`, which needs approval).
-- **Briefing graph:** `research ⇄ tools → write → check` (the check grades the draft against a rubric and can send it back once). **Chat graph:** `agent ⇄ tools`. Code in `services/agent-service/src/agent/*`.
+- **We run the agent loop ourselves** with **LangGraph.js**, using **LangChain.js** building blocks: `ChatOllama` (a free local model through Ollama; a fake model in tests), tools defined with zod (`search_events`, `get_event`, `historical_quakes`, `get_weather`, `get_air_quality`, `get_user_places`, `search_knowledge`, and in F10 `add_watched_place`, which needs approval).
+- **Briefing graph (as built in F9):** `research ⇄ tools → gather → write → check`. `gather` is a safety net for small models: it fetches the essential facts (quake history, weather, air quality) the model forgot to ask for. `check` = fixed rules (`ruleCheck`: disclaimer, link, distance, place, agencies, history numbers, weather) **plus** the model's own JSON review (`parseGraderReply`, zod); one rewrite at most; the disclaimer is always guaranteed by `finalizeReport`. **Chat graph (F11):** `agent ⇄ tools`. Code in `services/agent-service/src/agent/*`.
+- **Code vs model:** `factsSections()` writes "What happened" and "How close it is" from the alerts (biggest first, real alert count) and `sourcesFor()` writes the Sources list; the model writes only "How unusual", "Weather and air" and "What you can do". The check's model half is a fact-check of the briefing against the facts.
+- **Running:** the Kafka consumer (`agent-briefings` on `alerts.created`) only queues a briefing (status `queued`, `runAfter` = now + `BRIEFING_DELAY_SECONDS`, so a swarm lands in one briefing). A single **worker** (`runner.ts`) runs them one at a time, oldest first, interrupted (`running`) ones before new ones. It streams the graph (`streamMode: "updates"`) to turn steps into progress labels (`briefing:progress` on `live:user:{id}`), stops on the token budget or time limit, and publishes `briefings.ready`. alert-service (group `alert-briefings`) sets `briefingId` on the alerts and notifies the user.
 - **One graph thread per briefing and per chat.** The `MongoDBSaver` checkpointer saves state after every step in `ep_agent`, so runs resume after a restart and chats remember earlier messages.
 - **Approvals (F10):** the `approval` node calls `interrupt()`; `POST /api/approvals/:toolCallId` resumes the thread with `Command({ resume })`.
 - **RAG (F11):** Hugging Face `Xenova/all-MiniLM-L6-v2` (transformers.js, local, no key) embeds briefings and notable events into `ep_agent.embeddings`; `search_knowledge` ranks them by cosine similarity in agent-service (Atlas-only `$vectorSearch` isn't available locally).
-- Cost guards: `AGENT_ENABLED` (off by default), a per-place debounce, a daily cap, and a token budget per run (`AGENT_RUN_MAX_TOKENS`). Tests use LangChain's fake chat model, so they never call Claude.
+- Load guards: `AGENT_ENABLED` (off by default), a per-place debounce, a daily cap, one briefing at a time, and a token budget and time limit per run (`AGENT_RUN_MAX_TOKENS`). Everything is free (local models only); the guards protect the laptop's time and CPU. Tests use LangChain's fake chat model.
 
 ## 7. Environment variables (root `.env`)
 
@@ -192,7 +193,7 @@ MongoDB runs on host port **27018**, with one database per service.
 | `USGS_POLL_SECONDS` / `EONET_POLL_MINUTES` / `WEATHER_POLL_MINUTES` | `60` / `10` / `30` | ingest-service |
 | `AGENT_ENABLED` | `false` | agent-service |
 | `AGENT_RUN_MAX_TOKENS` / `AGENT_DAILY_BRIEFING_CAP` | `60000` / `20` | agent-service |
-| `ANTHROPIC_API_KEY` | (optional; or use `ant auth login`) | agent-service |
+| `OLLAMA_URL` / `OLLAMA_MODEL` | `http://localhost:11434` / a small tool-calling model (chosen at F9) | agent-service |
 | `TEMPLATE_PORT` | `4099` | template-service (F0 learning example) |
 
 [`.env.example`](../.env.example) is the source of truth and documents every variable. Variables are added to it as each feature lands. `loadConfig()` in `packages/common/src/config.ts` reads the repo-root `.env` (real environment variables win) and validates everything with zod at startup.
@@ -211,6 +212,7 @@ earth-pulse/
   services/ingest-service/   src/{index,poller,eonet-poller,weather-poller,leader,health}.ts + test/ (USGS 60 s, EONET 10 min, weather per place 30 min)
   services/places-service/   src/{index,model,logic,events}.ts + test/ (F6)
   services/alert-service/   src/{index,model,rules,alerter,places-index}.ts + test/ (F7)
+  services/agent-service/   src/{index,briefings,runner,deps}.ts + src/agent/{graph,tools,rubric,summaries,model,scripted-model}.ts + test/ (F9)
   services/event-service/    src/{index,model,logic,store,views,weather}.ts + test/ (replays: 24 h expireAt TTL, kept out of Redis views)
   tools/replayer/            src/{index,plan,scenarios}.ts + test/ (F4)
   apps/web/                  src/{main.tsx, auth/, live/, theme/, layout/, pages/, components/, lib/, earth/} + test/
@@ -219,6 +221,6 @@ earth-pulse/
                              alerts/ = alert types, hooks and the live listener (toasts, bell count); bell in layout/TopBarControls
                              public/textures/ (copied by `npm run textures -w @earth-pulse/web`)
   docs/                      these docs + learn/ lessons
-  --- still to come ---
-  services/agent-service/ (F9)
+  --- still to come: F10–F11 extend agent-service; F12–F13 extend event-service and the web app ---
+
 ```

@@ -46,7 +46,10 @@ The user doesn't know the tech yet. After each feature passes its tests, teach i
 - New services start as a copy of `services/_template` and use `@earth-pulse/common` (`createServiceApp`, `loadConfig`, `runConsumer`, …). The template's `demo.events` topic and port 4099 are for learning only.
 - Node 26, npm 8.10. Ask before changing anything installed globally.
 - Data feeds need **no API keys** (see [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md)). Respect their poll cadences.
-- AI agent (F9+): **our own agent built with LangGraph.js + LangChain.js** (Claude `claude-opus-5-5` via `@langchain/anthropic`, MongoDB checkpointer, `interrupt()` for approvals), plus **Hugging Face** embeddings (`Xenova/all-MiniLM-L6-v2`, run locally with transformers.js) for RAG in chat. Not Claude Managed Agents (user's decision, 2026-12-19). It's off unless `AGENT_ENABLED=true`. **Ask the user before running anything that calls Claude**, because it costs money; tests use LangChain's fake chat model. **Ask before the first Hugging Face model download** (~23 MB). The user sets up credentials themselves (`ant auth login` or `ANTHROPIC_API_KEY`).
+- AI agent (F9+): **our own agent built with LangGraph.js + LangChain.js** (MongoDB checkpointer, `interrupt()` for approvals), plus **Hugging Face** embeddings (`Xenova/all-MiniLM-L6-v2`, run locally with transformers.js) for RAG in chat. Not Claude Managed Agents (user's decision, 2026-12-19).
+  - **Free models only** (user's decision, 2026-12-20): the agent runs on a small local model through **Ollama** (`@langchain/ollama`). **Do not add any paid AI provider** (no Claude/Anthropic, OpenAI, etc.) or anything needing an API key or account. Tests use LangChain's fake chat model.
+  - It's off unless `AGENT_ENABLED=true`.
+  - **Ask before installing Ollama** (a program installed on the computer) **and before pulling a model** (a few GB), and before the first Hugging Face model download (~23 MB). The laptop is modest (2-core i5-7200U, 16 GB RAM, 2 GB GPU): prefer small models and expect slow local answers.
 
 ## Conventions (summary of PROMPT.md §5)
 

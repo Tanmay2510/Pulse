@@ -68,7 +68,7 @@ Every shape the parts of Earth Pulse exchange: REST endpoints, live socket event
 
 | Method | Path | Auth | Query / Body → Response |
 |---|---|---|---|
-| GET | `/api/alerts` | 🔒 | `placeId?, limit≤100, before?` → `{alerts: Alert[]}` |
+| GET | `/api/alerts` | 🔒 | `placeId?, eventId?, limit≤100, before?` → `{alerts: Alert[]}` (`eventId` added in F9 for "Read the briefing" on Live Earth) |
 | GET | `/api/alerts/summary` | 🔒 | → `{places: {[placeId]: {last24h, latestAt}}}` (for the place-card badges) |
 | POST | `/api/alerts/:id/read` | 🔒 | → `{alert}` |
 | GET | `/api/notifications` | 🔒 | `limit≤100, before?` → `{notifications: Notification[]}` |
@@ -80,7 +80,7 @@ Every shape the parts of Earth Pulse exchange: REST endpoints, live socket event
 
 | Method | Path | Auth | Body → Response |
 |---|---|---|---|
-| GET | `/api/briefings` | 🔒 | `placeId?, severity?, unread?, limit≤50, before?` → `{briefings: Briefing[]}` |
+| GET | `/api/briefings` | 🔒 | `placeId?, severity?, unread?, limit≤50, before?` → `{briefings: Briefing[], aiEnabled}` (newest first; `aiEnabled` false when `AGENT_ENABLED` is off) |
 | GET | `/api/briefings/:id` | 🔒 | → `{briefing}` |
 | POST | `/api/briefings/:id/read` | 🔒 | → `{briefing}` |
 | POST | `/api/approvals/:toolCallId` | 🔒 | `{decision: "allow"\|"deny"}` → `{approval}` (F10) |
@@ -207,10 +207,13 @@ type Notification = { id: string; userId: string; kind: "alert" | "briefing" | "
 
 type Briefing = { id: string; userId: string; placeId: string; placeName: string;
   alertIds: string[]; eventIds: string[];
+  alerts: Array<{ title; category; severity; magnitude?; magnitudeUnit?; distanceKm; bearing; time; url?; eventId }>; // short copies (≤ 25)
+  severity: Severity;                     // the worst alert's severity (for filters)
   status: "queued" | "running" | "done" | "failed" | "skipped";
-  progress: Array<{ at: string; label: string }>; report?: string; // markdown
-  approvals: Array<{ toolCallId: string; name: string; input: unknown; status: "pending" | "allowed" | "denied" }>;
-  read: boolean; createdAt: string; completedAt?: string; error?: string };
+  progress: Array<{ at: string; label: string }>; report: string | null; // markdown, always ends with the disclaimer
+  usage: { inputTokens: number; outputTokens: number }; model: string; // e.g. "ollama:qwen2.5:3b"
+  approvals?: Array<{ toolCallId: string; name: string; input: unknown; status: "pending" | "allowed" | "denied" }>; // F10
+  read: boolean; createdAt: string; completedAt: string | null; error: string | null };
 ```
 
 ### 4.4 Severity rules (shared, pure functions in `packages/common`)

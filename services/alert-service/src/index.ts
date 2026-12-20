@@ -14,6 +14,7 @@ import { z } from "zod";
 import {
   EVENT_TYPES,
   TOPICS,
+  briefingReadySchema,
   connectMongo,
   createKafka,
   createLogger,
@@ -81,6 +82,10 @@ async function main() {
     }
     return events;
   }
+
+  const pushToUserLive = async (userId: string, event: string, data: unknown) => {
+    await redis.publish(`live:user:${userId}`, JSON.stringify({ event, data }));
+  };
 
   const alerter = createAlerter({
     places: redisPlaceIndex(redis),
@@ -165,6 +170,32 @@ async function main() {
     },
   });
 
+  // 3. Finished AI briefings (F9): link them to their alerts and tell the user.
+  const briefings = await runConsumer({
+    kafka,
+    redis,
+    producer,
+    logger,
+    groupId: "alert-briefings",
+    topics: [TOPICS.briefingsReady],
+    onEvent: async (envelope) => {
+      const ready = parsePayload(envelope, briefingReadySchema);
+      await Alert.updateMany({ _id: { $in: ready.alertIds.filter(isValidObjectId) }, userId: ready.userId }, { $set: { briefingId: ready.briefingId } });
+      await pushToUserLive(ready.userId, "briefing:ready", { briefingId: ready.briefingId, placeId: ready.placeId, status: ready.status });
+      if (ready.status !== "done") return; // skipped/failed: visible on the Briefings page, no notification
+      const doc = await Notification.create({
+        userId: ready.userId,
+        kind: "briefing",
+        title: "Your risk briefing is ready",
+        body: ready.summary ?? "Open it to read what happened and what to do.",
+        link: `/briefings?id=${encodeURIComponent(ready.briefingId)}`,
+        read: false,
+        createdAt: new Date(),
+      });
+      await pushToUserLive(ready.userId, "notification:new", notificationToApi(doc.toObject()));
+    },
+  });
+
   // --- HTTP API (through the gateway: /api/alerts…, /api/notifications…) -------------------
   const app = createServiceApp({
     service: SERVICE,
@@ -182,10 +213,11 @@ async function main() {
       app.use(requireInternal(config.INTERNAL_TOKEN), requireUser);
 
       app.get("/alerts", async (req, res) => {
-        const q = listQuery.extend({ placeId: z.string().max(100).optional() }).parse(req.query);
+        const q = listQuery.extend({ placeId: z.string().max(100).optional(), eventId: z.string().max(200).optional() }).parse(req.query);
         const docs = await Alert.find({
           userId: req.userId!,
           ...(q.placeId ? { placeId: q.placeId } : {}),
+          ...(q.eventId ? { eventId: q.eventId } : {}),
           ...(q.before ? { createdAt: { $lt: new Date(q.before) } } : {}),
         })
           .sort({ createdAt: -1 })
@@ -247,6 +279,7 @@ async function main() {
     server.close();
     await placesConsumer.disconnect();
     await matcher.disconnect();
+    await briefings.disconnect();
     await producer.disconnect();
     await admin.disconnect();
     redis.disconnect();

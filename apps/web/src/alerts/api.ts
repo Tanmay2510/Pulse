@@ -26,6 +26,7 @@ export interface Alert {
   distanceKm: number;
   bearing: string;
   reason: "match" | "nearby-on-add";
+  briefingId?: string;
   read: boolean;
   createdAt: string;
 }
@@ -140,6 +141,12 @@ export function AlertsLive() {
     },
     [queryClient, navigate],
   );
+  // A briefing finished: alerts now link to it.
+  const onBriefingReady = useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: ["alerts"] });
+  }, [queryClient]);
+  useLiveEvent("briefing:ready", onBriefingReady);
+
   const onNotification = useCallback(() => {
     queryClient.setQueryData<number>(ALERT_KEYS.unread, (n) => (n ?? 0) + 1);
     void queryClient.invalidateQueries({ queryKey: ALERT_KEYS.notifications });

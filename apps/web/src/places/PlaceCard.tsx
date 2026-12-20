@@ -145,13 +145,23 @@ function PlaceAlerts({ placeId }: { placeId: string }) {
     <ul className="divide-y divide-border rounded-lg border border-border">
       {alerts.data.map((alert) => (
         <li key={alert.id}>
-          <Link to={`/?event=${encodeURIComponent(alert.eventId)}`} className="block px-3 py-2 hover:bg-surface-2">
-            <span className="block text-sm font-medium">{alertTitle(alert)}</span>
-            <span className="block text-xs text-muted">
-              {relativeTime(alert.createdAt)}
-              {alert.reason === "nearby-on-add" && " · already nearby when you added it"}
-            </span>
-          </Link>
+          <div className="flex items-center gap-2 px-3 py-2 hover:bg-surface-2">
+            <Link to={`/?event=${encodeURIComponent(alert.eventId)}`} className="min-w-0 flex-1">
+              <span className="block text-sm font-medium">{alertTitle(alert)}</span>
+              <span className="block text-xs text-muted">
+                {relativeTime(alert.createdAt)}
+                {alert.reason === "nearby-on-add" && " · already nearby when you added it"}
+              </span>
+            </Link>
+            {alert.briefingId && (
+              <Link
+                to={`/briefings?id=${encodeURIComponent(alert.briefingId)}`}
+                className="inline-flex h-9 shrink-0 items-center rounded-lg border border-border px-2.5 text-xs font-medium hover:bg-surface"
+              >
+                Briefing
+              </Link>
+            )}
+          </div>
         </li>
       ))}
     </ul>

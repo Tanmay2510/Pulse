@@ -213,3 +213,37 @@ body {
     0 0 0 3px rgb(34 197 94 / 0.45),
     0 1px 8px rgb(0 0 0 / 0.5);
 }
+
+/* F9: the AI briefing's markdown (headings, lists, quotes) without a typography plugin. */
+.ep-report h1,
+.ep-report h2,
+.ep-report h3 {
+  margin: 1rem 0 0.35rem;
+  font-weight: 600;
+  font-size: 0.95rem;
+}
+.ep-report h1:first-child,
+.ep-report h2:first-child {
+  margin-top: 0;
+}
+.ep-report p {
+  margin: 0.4rem 0;
+}
+.ep-report ul,
+.ep-report ol {
+  margin: 0.4rem 0;
+  padding-left: 1.25rem;
+  list-style: disc;
+}
+.ep-report ol {
+  list-style: decimal;
+}
+.ep-report blockquote {
+  margin: 0.75rem 0;
+  border-left: 3px solid var(--color-border);
+  padding-left: 0.75rem;
+  color: var(--color-muted);
+}
+.ep-report em {
+  color: var(--color-muted);
+}
