@@ -1,5 +1,6 @@
 import { tool } from "@langchain/core/tools";
-import type { AIMessage, BaseMessage, ToolMessage } from "@langchain/core/messages";
+import { interrupt } from "@langchain/langgraph";
+import { ToolMessage, type AIMessage, type BaseMessage } from "@langchain/core/messages";
 import type { ToolCall } from "@langchain/core/messages/tool";
 import { z } from "zod";
 import { haversineKm } from "@earth-pulse/common";
@@ -21,7 +22,10 @@ import { haversineKm } from "@earth-pulse/common";
 
 export const ADD_PLACE = "add_watched_place";
 
-/** At most this many questions per briefing: the agent mustn't nag. Extra requests are answered "not asked". */
+/**
+ * At most this many questions per run (a briefing, or one chat message): the agent mustn't nag.
+ * Extra requests are answered "not asked".
+ */
 export const MAX_APPROVALS_PER_RUN = 1;
 
 export const addPlaceSchema = z.object({
@@ -72,6 +76,8 @@ export interface ApprovalOutcome {
   placeId?: string;
   /** On allow, if adding failed. */
   error?: string;
+  /** F11: which chat message (turn) it belongs to. Briefings have one run, so no turn. */
+  turn?: number;
 }
 
 const coord = (value: number, pos: string, neg: string) => `${Math.abs(value).toFixed(2)}° ${value >= 0 ? pos : neg}`;
@@ -135,6 +141,63 @@ export function describeAddPlace(input: AddPlaceInput): string {
 
 const isAi = (m: BaseMessage): m is AIMessage => m.getType() === "ai";
 const isTool = (m: BaseMessage): m is ToolMessage => m.getType() === "tool";
+
+/** What the approval step needs from a graph's state (briefing or chat). */
+interface ApprovalState {
+  messages: BaseMessage[];
+  approvals: ApprovalOutcome[];
+  toolRounds: number;
+  /** F11: the chat's current message number (the limit is per message). */
+  turn?: number;
+}
+
+/**
+ * F10: the human-in-the-loop step, shared by the briefing graph and the chat graph (F11).
+ * Handles ONE add_watched_place call per visit.
+ *
+ * `interrupt()` stops the graph right here. LangGraph has already saved the state, so the run can
+ * wait for minutes or days (and survive restarts) using no computer power at all. When the person
+ * answers, the graph is resumed with `new Command({ resume: { decision } })`: this node runs again
+ * from the top, and this time `interrupt()` RETURNS their answer instead of stopping.
+ *
+ * Because the node re-runs on resume, nothing before `interrupt()` may change anything. And only one
+ * question per visit: with two, the first one's action would run again when the second is answered.
+ */
+export function makeApprovalNode(deps: { addWatchedPlace(input: AddPlaceInput, requestId: string): Promise<{ id: string; name: string }> }) {
+  return async function approval(state: ApprovalState) {
+    const call = pendingApprovalCalls(state.messages)[0];
+    if (!call?.id) return {};
+    const turn = state.turn;
+    const answerAgent = (content: string, outcome?: ApprovalOutcome) => ({
+      messages: [new ToolMessage({ content, tool_call_id: call.id!, name: ADD_PLACE })],
+      ...(outcome ? { approvals: [{ ...outcome, ...(turn === undefined ? {} : { turn }) }] } : {}),
+      toolRounds: state.toolRounds + 1, // counts toward the cap, so a model can't loop on it
+    });
+
+    const parsed = addPlaceSchema.safeParse(call.args);
+    if (!parsed.success) return answerAgent(`Error: invalid input for ${ADD_PLACE}: ${z.prettifyError(parsed.error)}`);
+    if (state.approvals.filter((a) => a.turn === turn).length >= MAX_APPROVALS_PER_RUN) {
+      return answerAgent("Not asked: only one suggestion at a time, and it was already answered. Carry on without it.");
+    }
+
+    const input = parsed.data;
+    const request: ApprovalRequest = { toolCallId: call.id, name: ADD_PLACE, input, description: describeAddPlace(input) };
+    const answer = interrupt<ApprovalRequest, ApprovalAnswer>(request); // ⏸ pauses here until a human answers
+
+    if (answer?.decision !== "allow") {
+      const outcome: ApprovalOutcome = { toolCallId: call.id, input, decision: "deny" };
+      return answerAgent(outcomeText(outcome, input.name), outcome);
+    }
+    let outcome: ApprovalOutcome;
+    try {
+      const place = await deps.addWatchedPlace(input, call.id); // idempotent: safe if this node re-runs
+      outcome = { toolCallId: call.id, input, decision: "allow", placeId: place.id };
+    } catch (error) {
+      outcome = { toolCallId: call.id, input, decision: "allow", error: (error as Error).message.slice(0, 200) };
+    }
+    return answerAgent(outcomeText(outcome, input.name), outcome);
+  };
+}
 
 /**
  * The add_watched_place calls in the model's LATEST turn that have no answer yet.

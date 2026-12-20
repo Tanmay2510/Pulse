@@ -82,11 +82,19 @@ export function weatherText(w: Partial<CurrentWeather>): string {
 }
 
 /** A list of events, a few short lines each. */
-export function eventsText(events: Array<{ title: string; time: string; distanceKm?: number; url?: string; severity?: string }>, limit = 8): string {
+export function eventsText(
+  events: Array<{ id?: string; title: string; time: string; distanceKm?: number; url?: string; severity?: string }>,
+  limit = 8,
+  /** F11 (chat): write each title as an app link `[title](event://id)` the model can copy. */
+  appLinks = false,
+): string {
   if (events.length === 0) return "No other events found.";
   return events
     .slice(0, limit)
-    .map((e) => `- ${e.title} (${e.time.slice(0, 16).replace("T", " ")} UTC${e.distanceKm !== undefined ? `, ${Math.round(e.distanceKm)} km away` : ""}${e.severity ? `, ${e.severity}` : ""})${e.url ? ` ${e.url}` : ""}`)
+    .map((e) => {
+      const name = appLinks && e.id ? `[${e.title.replace(/[[\]]/g, "")}](event://${e.id})` : e.title;
+      return `- ${name} (${e.time.slice(0, 16).replace("T", " ")} UTC${e.distanceKm !== undefined ? `, ${Math.round(e.distanceKm)} km away` : ""}${e.severity ? `, ${e.severity}` : ""})${e.url && !appLinks ? ` ${e.url}` : ""}`;
+    })
     .join("\n");
 }
 

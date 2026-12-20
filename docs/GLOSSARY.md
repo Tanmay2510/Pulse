@@ -34,6 +34,9 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 **At-least-once delivery** [F2]: a guarantee that a message arrives *one or more* times, never zero. In return, everyone downstream must handle duplicates gracefully (see *Idempotency*).
 *In Earth Pulse:* ingest publishes first and remembers second, so a crash in between can cause a harmless duplicate but never a lost quake.
 
+**App link (custom link scheme)** [F11]: a link that points *inside our app* instead of to a website, like `event://usgs:abc`, `geo://37.5,137.3`, `place://<id>` or `briefing://<id>`.
+*In Earth Pulse:* the chat's answers use them; the Ask page turns them into buttons that open Live Earth and fly the globe there.
+
 **Attribution**: giving credit to whoever provides data.
 *In Earth Pulse:* the footer credits USGS, NASA and Open-Meteo.
 
@@ -102,6 +105,9 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 **Context window** [F9]: how much text a model can keep in mind at once. Small models have short ones.
 *In Earth Pulse:* tool results are summarised and clipped before the model sees them.
 
+**Cosine similarity** [F11]: a number that says how closely two vectors point the same way: 1 = same meaning, 0 = unrelated. Only the direction counts, not the length.
+*In Earth Pulse:* `rankBySimilarity` in agent-service scores every saved embedding against your question and keeps the best (score 0.3 or more).
+
 **CQRS (command/query split)** [F7]: keeping the data you WRITE (the official copy) separate from copies shaped for fast READING (read models).
 *In Earth Pulse:* places-service owns places in MongoDB; alert-service keeps its own read-only copy in Redis, built from Kafka.
 
@@ -138,7 +144,7 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 ## E
 
 **Embedding** [F11]: a list of numbers (a **vector**) that captures what a piece of text *means*. Texts with similar meanings get similar numbers, even if they use different words.
-*In Earth Pulse:* a small Hugging Face model turns briefings and big quakes into embeddings, so the chat can find related ones.
+*In Earth Pulse:* `Xenova/all-MiniLM-L6-v2` (free, run on this computer by transformers.js) turns finished briefings, quakes of M5+ and NASA events into 384-number embeddings, stored in `ep_agent.embeddings`. "Big tremor on the Japanese coast" lands closest to the Noto quake.
 
 **Endpoint** [F1]: one specific address on an API, like `POST /api/auth/login`.
 
@@ -242,6 +248,9 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 **Kafka** [F0, F2]: a system for passing messages between programs reliably and in order, and keeping them for a while. Picture a post office with labelled conveyor belts: senders drop parcels on a belt, and any number of receivers can read them, at their own pace.
 
 **Kafka UI** [F0]: a web page (http://localhost:8080) for looking inside Kafka: topics, messages, consumer groups.
+
+**Knowledge base** [F11]: the collection of things the chat can look up by meaning: notable events and your finished briefings, each with its embedding.
+*In Earth Pulse:* `ep_agent.embeddings`, filled by the `agent-knowledge` consumer group from `geo.events.raw` and `briefings.ready`. Briefings are private to their owner; replays are forgotten after a day.
 
 **Key (Kafka message key)** [F2]: a label on a message. Messages with the same key always go to the same partition, so they stay in order.
 
@@ -364,11 +373,14 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 ## R
 
 **RAG (retrieval-augmented generation)** [F11]: before the AI answers, we first *look up* relevant facts and hand them to it, so it answers from real data instead of memory. Like an open-book exam.
-*In Earth Pulse:* the chat's `search_knowledge` tool finds related briefings and quakes by meaning (using embeddings) and gives them to the model.
+*In Earth Pulse:* before the chat model thinks, the `recall` step searches the knowledge base with your question and puts the closest items in its prompt; the model can also search again itself with the `search_knowledge` tool.
 
 **Rate limiting** [F1]: capping how many requests someone can make per minute, to stop abuse.
 
 **React** [F1]: a library for building user interfaces from components. The "R" in MERN.
+
+**ReAct (agent loop)** [F11]: "Reason + Act": the model thinks, asks for a tool, reads the result, and repeats until it can answer.
+*In Earth Pulse:* the chat graph `agent ⇄ tools`.
 
 **Read model** [F7]: a copy of data shaped for fast lookups, built from events.
 *In Earth Pulse:* alert-service's `places:geo` in Redis, built from `places.changes`.
@@ -416,6 +428,7 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 *In Earth Pulse:* our shader mixes the daytime photo and the night-lights photo depending on where the Sun is.
 
 **Session (agent)** [F9]: one conversation or job with the AI agent, with its own history.
+*In Earth Pulse:* each chat is one LangGraph **thread** (see Thread).
 
 **Severity** [F2]: our 5-level scale: info, minor, moderate, severe, extreme.
 
@@ -424,6 +437,9 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 
 **Stacking context (z-index)** [F5]: how a web page decides what's drawn on top. Things with a higher `z-index` cover lower ones, but only within the same "stack". `isolation: isolate` makes an element its own stack, so nothing inside it can rise above things outside it.
 *In Earth Pulse:* the globe is isolated, so its markers stay under the list panel.
+
+**Streaming tokens** [F11]: sending the AI's answer to the screen word by word *as it's written*, instead of all at once at the end. The wait feels much shorter.
+*In Earth Pulse:* LangGraph's `streamMode: "messages"` gives the pieces; agent-service pushes the text so far as `chat:message` over the live socket.
 
 **Subsolar point** [F3]: the spot on Earth where the Sun is directly overhead right now. It moves 15° west every hour, and between 23.4° N and 23.4° S over the year.
 
@@ -439,6 +455,9 @@ Jump to: [0–9](#09) · [A](#a) · [B](#b) · [C](#c) · [D](#d) · [E](#e) · 
 *In Earth Pulse:* the biggest quakes of the last 24 h.
 
 ## T
+
+**Thread (LangGraph)** [F9, F11]: one saved line of work for an agent, identified by a `thread_id`. Everything on that thread (every message and step) is kept by the checkpointer.
+*In Earth Pulse:* one thread per briefing, and one per chat (`chat-<id>`), which is the chat's memory: the next question is understood in context, even after a restart.
 
 **Threshold** [F8]: the line where a value starts to count, e.g. gusts of 75 km/h or more are "extreme".
 *In Earth Pulse:* weather thresholds can be lowered for tests with WEATHER_THRESHOLDS.

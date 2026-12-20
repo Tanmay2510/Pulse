@@ -1,24 +1,18 @@
-import { Annotation, END, MessagesAnnotation, START, StateGraph, interrupt, type BaseCheckpointSaver } from "@langchain/langgraph";
+import { Annotation, END, MessagesAnnotation, START, StateGraph, type BaseCheckpointSaver } from "@langchain/langgraph";
 import { ToolNode } from "@langchain/langgraph/prebuilt";
-import { AIMessage, HumanMessage, SystemMessage, ToolMessage, type BaseMessage } from "@langchain/core/messages";
-import { z } from "zod";
+import { AIMessage, HumanMessage, SystemMessage, type BaseMessage } from "@langchain/core/messages";
 import type { BaseChatModel } from "@langchain/core/language_models/chat_models";
 import { clip } from "./summaries";
 import { combineVerdicts, parseGraderReply, ruleCheck, type Verdict } from "./rubric";
 import { createTools, type ToolDeps } from "./tools";
 import {
   ADD_PLACE,
-  MAX_APPROVALS_PER_RUN,
-  addPlaceSchema,
   addWatchedPlaceTool,
   alreadySuggested,
-  describeAddPlace,
-  outcomeText,
+  makeApprovalNode,
   pendingApprovalCalls,
   suggestionFor,
-  type ApprovalAnswer,
   type ApprovalOutcome,
-  type ApprovalRequest,
 } from "./approvals";
 
 /**
@@ -219,49 +213,7 @@ export function buildBriefingGraph(options: { model: BaseChatModel; deps: ToolDe
     };
   }
 
-  /**
-   * F10: the human-in-the-loop step. Handles ONE add_watched_place call per visit.
-   *
-   * `interrupt()` stops the graph right here. LangGraph has already saved the state, so the run can
-   * wait for minutes or days (and survive restarts) using no computer power at all. When the person
-   * answers, the graph is resumed with `new Command({ resume: { decision } })`: this node runs again
-   * from the top, and this time `interrupt()` RETURNS their answer instead of stopping.
-   *
-   * Because the node re-runs on resume, nothing before `interrupt()` may change anything. And only one
-   * question per visit: with two, the first one's action would run again when the second is answered.
-   */
-  async function approval(state: BriefingStateType) {
-    const call = pendingApprovalCalls(state.messages)[0];
-    if (!call?.id) return {};
-    const answerAgent = (content: string, outcome?: ApprovalOutcome) => ({
-      messages: [new ToolMessage({ content, tool_call_id: call.id!, name: ADD_PLACE })],
-      ...(outcome ? { approvals: [outcome] } : {}),
-      toolRounds: state.toolRounds + 1, // counts toward the cap, so a model can't loop on it
-    });
-
-    const parsed = addPlaceSchema.safeParse(call.args);
-    if (!parsed.success) return answerAgent(`Error: invalid input for ${ADD_PLACE}: ${z.prettifyError(parsed.error)}`);
-    if (state.approvals.length >= MAX_APPROVALS_PER_RUN) {
-      return answerAgent("Not asked: only one suggestion per briefing, and it was already answered. Carry on without it.");
-    }
-
-    const input = parsed.data;
-    const request: ApprovalRequest = { toolCallId: call.id, name: ADD_PLACE, input, description: describeAddPlace(input) };
-    const answer = interrupt<ApprovalRequest, ApprovalAnswer>(request); // ⏸ pauses here until a human answers
-
-    if (answer?.decision !== "allow") {
-      const outcome: ApprovalOutcome = { toolCallId: call.id, input, decision: "deny" };
-      return answerAgent(outcomeText(outcome, input.name), outcome);
-    }
-    let outcome: ApprovalOutcome;
-    try {
-      const place = await deps.addWatchedPlace(input, call.id); // idempotent: safe if this node re-runs
-      outcome = { toolCallId: call.id, input, decision: "allow", placeId: place.id };
-    } catch (error) {
-      outcome = { toolCallId: call.id, input, decision: "allow", error: (error as Error).message.slice(0, 200) };
-    }
-    return answerAgent(outcomeText(outcome, input.name), outcome);
-  }
+  const approval = makeApprovalNode(deps); // F10: shared with the chat graph (approvals.ts)
 
   /** Small models often forget a tool. Fetch the essentials ourselves, so the briefing has real numbers. */
   async function gather(state: BriefingStateType) {

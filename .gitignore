@@ -4,6 +4,9 @@ dist/
 coverage/
 .vite/
 
+# Downloaded AI models (F11: the Hugging Face embedding model, ~23 MB)
+.cache/
+
 # Local settings and secrets (never commit these)
 .env
 .env.*

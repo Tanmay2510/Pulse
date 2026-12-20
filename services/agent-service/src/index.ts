@@ -16,6 +16,8 @@ import { z } from "zod";
 import {
   EVENT_TYPES,
   SEVERITIES,
+  briefingReadySchema,
+  geoEventSchema,
   TOPICS,
   alertSchema,
   connectMongo,
@@ -51,6 +53,10 @@ import {
 } from "./briefings";
 import { aiOff, createRunner } from "./runner";
 import { realToolDeps } from "./deps";
+import { createChatRunner } from "./chat-runner";
+import { chatModel, chatSummaryToApi, chatToApi, chatTitle } from "./chats";
+import { MiniLMEmbeddings } from "./rag/embeddings";
+import { briefingKnowledge, eventKnowledge, hitLine, knowledgeModel, knowledgeStore } from "./rag/knowledge";
 
 const SERVICE = "agent-service";
 const flag = z
@@ -70,12 +76,18 @@ const config = loadConfig({
   EVENT_URL: z.url().default("http://localhost:4004"),
   PLACES_URL: z.url().default("http://localhost:4003"),
   ALERT_URL: z.url().default("http://localhost:4005"),
+  /** F11: one chat answer may take at most this long (a small local model is slow). */
+  AGENT_CHAT_TIMEOUT_MINUTES: z.coerce.number().int().min(1).max(60).default(10),
 });
 const logger = createLogger(SERVICE, config.LOG_LEVEL);
 
 async function main() {
   const mongo = await connectMongo(config.MONGO_URL, "ep_agent", logger);
   const Briefing = await briefingModel(mongo);
+  const Chat = await chatModel(mongo);
+  const Knowledge = await knowledgeModel(mongo);
+  // F11: Hugging Face embeddings, run locally. Nothing loads (or downloads) until first used.
+  const knowledge = knowledgeStore(Knowledge, new MiniLMEmbeddings());
   const redis = createRedis(config.REDIS_URL, logger);
   const kafka = createKafka({ clientId: SERVICE, brokers: config.KAFKA_BROKERS, logger });
   const admin = kafka.admin();
@@ -102,14 +114,47 @@ async function main() {
     return place ? { id: place.id, name: place.name, lat: place.lat, lon: place.lon, radiusKm: place.radiusKm, watched } : null;
   }
 
+  const notify = async (userId: string, notification: { kind: "approval"; title: string; body: string; link: string }) => {
+    const res = await fetch(`${config.ALERT_URL}/internal/notifications`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-internal-token": config.INTERNAL_TOKEN },
+      body: JSON.stringify({ userId, ...notification }),
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!res.ok) throw new Error(`alert-service answered HTTP ${res.status}`);
+  };
+  const toolDepsFor = (userId: string, appLinks = false) =>
+    realToolDeps({ redis, userId, eventUrl: config.EVENT_URL, placesUrl: config.PLACES_URL, internalToken: config.INTERNAL_TOKEN, appLinks });
+  const chatModelInstance = config.AGENT_ENABLED ? createChatModel({ baseUrl: config.OLLAMA_URL, model: config.OLLAMA_MODEL }) : null;
+
+  // F11: the chat. Its tools write app links (event://…), and it can search the knowledge base.
+  const chats = chatModelInstance
+    ? createChatRunner({
+        Chat,
+        model: chatModelInstance,
+        checkpointer,
+        toolDeps: (userId) => ({
+          ...toolDepsFor(userId, true),
+          async searchKnowledge(query, k) {
+            const hits = await knowledge.search(userId, query, k);
+            return hits.length ? hits.map(hitLine).join("\n") : "Nothing similar found in earlier briefings or events.";
+          },
+        }),
+        pushToUser,
+        notify,
+        logger,
+        timeoutMs: config.AGENT_CHAT_TIMEOUT_MINUTES * 60_000,
+      })
+    : null;
+
   const runner = config.AGENT_ENABLED
     ? createRunner({
         Briefing,
-        model: createChatModel({ baseUrl: config.OLLAMA_URL, model: config.OLLAMA_MODEL }),
+        model: chatModelInstance!,
         modelName: `ollama:${config.OLLAMA_MODEL}`,
+        paused: () => chats?.busy() ?? false,
         checkpointer,
-        toolDeps: (userId) =>
-          realToolDeps({ redis, userId, eventUrl: config.EVENT_URL, placesUrl: config.PLACES_URL, internalToken: config.INTERNAL_TOKEN }),
+        toolDeps: (userId) => toolDepsFor(userId),
         loadPlace,
         pushToUser,
         publishReady: (doc) =>
@@ -125,15 +170,7 @@ async function main() {
             }),
           }),
         // F10: the bell menu lives in alert-service, so we ask it (internal REST) to add the entry.
-        notify: async (userId, notification) => {
-          const res = await fetch(`${config.ALERT_URL}/internal/notifications`, {
-            method: "POST",
-            headers: { "content-type": "application/json", "x-internal-token": config.INTERNAL_TOKEN },
-            body: JSON.stringify({ userId, ...notification }),
-            signal: AbortSignal.timeout(5000),
-          });
-          if (!res.ok) throw new Error(`alert-service answered HTTP ${res.status}`);
-        },
+        notify,
         logger,
         maxTokens: config.AGENT_RUN_MAX_TOKENS,
         timeoutMs: config.AGENT_RUN_TIMEOUT_MINUTES * 60_000,
@@ -209,6 +246,34 @@ async function main() {
     },
   });
 
+  // --- F11: the knowledge base. Notable events and finished briefings get embedded (by meaning) ---
+  // `fromBeginning`: the first time, read the whole topic, so the chat remembers the past week.
+  const knowledgeConsumer = chats
+    ? await runConsumer({
+        kafka,
+        redis,
+        producer,
+        logger,
+        groupId: "agent-knowledge",
+        topics: [TOPICS.geoEventsRaw, TOPICS.briefingsReady],
+        fromBeginning: true,
+        onEvent: async (envelope) => {
+          let item = null;
+          if (envelope.type === EVENT_TYPES.geoEventUpserted) {
+            item = eventKnowledge(parsePayload(envelope, geoEventSchema));
+          } else if (envelope.type === EVENT_TYPES.briefingReady) {
+            const ready = parsePayload(envelope, briefingReadySchema);
+            if (ready.status !== "done" || !isValidObjectId(ready.briefingId)) return;
+            const doc = await Briefing.findById(ready.briefingId).lean();
+            if (doc?.report) item = briefingKnowledge({ id: String(doc._id), userId: doc.userId, placeName: doc.placeName, report: doc.report, createdAt: doc.createdAt, alerts: doc.alerts });
+          }
+          if (!item) return;
+          const result = await knowledge.upsert(item);
+          if (result !== "unchanged") logger.debug({ refId: item.refId, kind: item.kind, result }, "knowledge saved");
+        },
+      })
+    : null;
+
   // --- HTTP API (through the gateway: /api/briefings…) -------------------------------------
   const listQuery = z.object({
     placeId: z.string().max(100).optional(),
@@ -267,23 +332,67 @@ async function main() {
         res.json({ briefing: briefingToApi(doc) });
       });
 
-      // F10: the person's answer to "may I add this place?". Resumes the paused graph.
+      // F10: the person's answer to "may I add this place?". Resumes the paused graph
+      // (a briefing's, or a chat's since F11).
       app.post("/approvals/:toolCallId", async (req, res) => {
         const toolCallId = z.string().min(1).max(200).parse(req.params.toolCallId);
         const { decision } = z.object({ decision: z.enum(["allow", "deny"]) }).strict().parse(req.body);
-        if (!runner) throw aiOff();
-        res.json({ approval: await runner.decide(req.userId!, toolCallId, decision) });
+        if (!runner || !chats) throw aiOff();
+        const inChat = await Chat.exists({ userId: req.userId!, "approvals.toolCallId": toolCallId });
+        res.json({ approval: inChat ? await chats.decide(req.userId!, toolCallId, decision) : await runner.decide(req.userId!, toolCallId, decision) });
+      });
+
+      // --- F11: chats (through the gateway: /api/chats…) ---------------------------------------
+      app.post("/chats", async (req, res) => {
+        const { title } = z.object({ title: z.string().trim().min(1).max(60).optional() }).strict().parse(req.body ?? {});
+        const id = new Types.ObjectId();
+        const now = new Date();
+        const doc = await Chat.create({ _id: id, userId: req.userId!, threadId: `chat-${String(id)}`, title: title ? chatTitle(title) : "New chat", messages: [], approvals: [], status: "idle", createdAt: now, updatedAt: now });
+        res.status(201).json({ chat: chatToApi(doc.toObject()) });
+      });
+
+      app.get("/chats", async (req, res) => {
+        const docs = await Chat.find({ userId: req.userId! }).sort({ updatedAt: -1 }).limit(50).lean();
+        res.json({ chats: docs.map(chatSummaryToApi), aiEnabled: Boolean(chats) });
+      });
+
+      app.get("/chats/:id", async (req, res) => {
+        const id = String(req.params.id);
+        if (!isValidObjectId(id)) throw notFound("No chat with that id");
+        const doc = await Chat.findOne({ _id: id, userId: req.userId! }).lean();
+        if (!doc) throw notFound("No chat with that id");
+        res.json({ chat: chatToApi(doc), aiEnabled: Boolean(chats) });
+      });
+
+      app.delete("/chats/:id", async (req, res) => {
+        const id = String(req.params.id);
+        if (!isValidObjectId(id)) throw notFound("No chat with that id");
+        const doc = await Chat.findOneAndDelete({ _id: id, userId: req.userId!, status: { $ne: "running" } }).lean();
+        if (!doc) throw notFound("No chat with that id (or it's still answering)");
+        await checkpointer.deleteThread(doc.threadId); // forget the agent's memory of it too
+        res.json({ deleted: true });
+      });
+
+      // 202: the question is saved now; the answer streams over the live socket as it's written.
+      app.post("/chats/:id/messages", async (req, res) => {
+        const id = String(req.params.id);
+        if (!isValidObjectId(id)) throw notFound("No chat with that id");
+        const { text } = z.object({ text: z.string().trim().min(1, "Type a question").max(2000, "Keep it under 2000 characters") }).strict().parse(req.body);
+        if (!chats) throw aiOff();
+        res.status(202).json({ accepted: true, message: await chats.send(req.userId!, id, text) });
       });
     },
   });
 
   const server = await startHttpServer(app, config.AGENT_PORT, logger);
   void runner?.wake(); // pick up interrupted or waiting briefings straight away
+  void chats?.recover(); // F11: finish chat answers a restart cut off
 
   onShutdown(logger, async () => {
     await runner?.stop();
     server.close();
     await consumer.disconnect();
+    await knowledgeConsumer?.disconnect();
     await producer.disconnect();
     await admin.disconnect();
     redis.disconnect();

@@ -2,6 +2,7 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type
 import { useNavigate, useSearchParams } from "react-router";
 import { useAuth } from "../auth/AuthProvider";
 import { usePlaces } from "../places/api";
+import { parseAtParam } from "../chat/links";
 import { List, RefreshCw, X } from "lucide-react";
 import { useMediaQuery } from "../lib/hooks";
 import { storage } from "../lib/storage";
@@ -56,6 +57,9 @@ export function LiveEarthPage() {
 
   const [searchParams, setSearchParams] = useSearchParams();
   const selectedId = searchParams.get("event");
+  // F11: chat links fly the globe to a point (?at=lat,lon) or to one of your places (?place=id).
+  const atParam = searchParams.get("at");
+  const placeParam = searchParams.get("place");
   const [hover, setHover] = useState<{ id: string | null; fromGlobe: boolean }>({ id: null, fromGlobe: false });
   const [ripples, setRipples] = useState<Ripple[]>([]);
   const [newIds, setNewIds] = useState<Set<string>>(() => new Set());
@@ -176,10 +180,22 @@ export function LiveEarthPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected?.id, globeReady]);
 
+  // F11: a chat link to a point or a place. Fly there (closer in for a single point).
+  useEffect(() => {
+    if (!globeReady) return;
+    const at = parseAtParam(atParam);
+    if (at) {
+      globeRef.current?.flyTo(at.lat, at.lon, 1.2);
+      return;
+    }
+    const place = placeParam ? myPlaces.data?.find((p) => p.id === placeParam) : undefined;
+    if (place) globeRef.current?.flyTo(place.lat, place.lon, 1.2);
+  }, [atParam, placeParam, globeReady, myPlaces.data]);
+
   // On first load, turn the globe towards the biggest quake of the last day.
   const aimed = useRef(false);
   useEffect(() => {
-    if (aimed.current || !globeReady || selectedId || quakes.length === 0) return;
+    if (aimed.current || !globeReady || selectedId || atParam || placeParam || quakes.length === 0) return;
     aimed.current = true;
     const target = biggest(filterEvents(quakes, { window: "24h", minMagnitude: 0, hidden: [] }));
     if (target) globeRef.current?.showOverview(Math.max(-35, Math.min(35, latOf(target))), lonOf(target));

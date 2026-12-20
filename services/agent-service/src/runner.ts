@@ -31,6 +31,8 @@ export function createRunner(deps: {
   logger: Logger;
   maxTokens: number;
   timeoutMs: number;
+  /** F11: true while a chat answer is being written; no NEW briefing starts then (one model, one job). */
+  paused?: () => boolean;
 }) {
   const { Briefing, logger } = deps;
   let busy = false;
@@ -259,7 +261,11 @@ export function createRunner(deps: {
     busy = true;
     try {
       await resolveLeftovers();
-      for (let doc = await next(); doc && !stopped; doc = await next()) await run(doc);
+      while (!stopped && !deps.paused?.()) {
+        const doc = await next();
+        if (!doc) break;
+        await run(doc);
+      }
     } catch (error) {
       logger.error({ err: (error as Error).message }, "briefing worker error");
     } finally {

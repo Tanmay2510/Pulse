@@ -644,6 +644,8 @@ Each feature lists: **Goal · Depends on · Scope · Acceptance criteria · How 
 
 **What you'll learn:** multi-turn conversations with an agent (threads and memory) · streaming tokens to the UI · embeddings and vectors · RAG (look things up first, then answer) · running a Hugging Face model locally · custom link schemes · grounding answers in data.
 
+**As built (2026-12-20):** our own `MiniLMEmbeddings` on LangChain's `Embeddings` base with `@huggingface/transformers` 4.3.2 (not `@langchain/community`, which requires paid-provider SDKs); model cached in `.cache/huggingface`. Graph `recall → agent ⇄ tools / approval`: `recall` always searches the knowledge base with the question (RAG even if the model skips the tool); last 4 questions of history; 5 tool rounds per message; approvals limited per message. Knowledge = quakes M5+, EONET events and the owner's briefings (never open-meteo; replays expire after 24 h); search score ≥ 0.3. Code adds an "On the map" line from this turn's tool results; app links also include `briefing://`. `DELETE /api/chats/:id` added. The briefing worker starts no new briefing while a chat answers.
+
 ---
 
 ### F12: Stats and timeline

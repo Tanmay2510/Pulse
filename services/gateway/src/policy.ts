@@ -34,6 +34,7 @@ export function serviceRoutes(urls: {
     { name: "alerts", prefix: "/api/notifications", target: urls.ALERT_URL }, // F7 (same service)
     { name: "agent", prefix: "/api/briefings", target: urls.AGENT_URL }, // F9
     { name: "agent", prefix: "/api/approvals", target: urls.AGENT_URL }, // F10 (Approve / Deny)
+    { name: "agent", prefix: "/api/chats", target: urls.AGENT_URL }, // F11 (Ask Earth Pulse; 10 messages/min)
   ];
 }
 

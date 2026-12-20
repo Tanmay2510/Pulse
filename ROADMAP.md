@@ -17,11 +17,11 @@ We build **one feature at a time**. Each feature goes **Build → Test → Teach
 | F8 | Weather and air quality | F6, F7 | ✅ | ✅ | ✅ [lesson](docs/learn/F8-weather.md) |
 | F9 | AI risk briefings (LangGraph + LangChain agent, free local model) | F7 | ✅ | ✅ | ✅ [lesson](docs/learn/F9-ai-briefings.md) |
 | F10 | Human-in-the-loop approvals (LangGraph interrupts) | F9, F6 | ✅ | ✅ | ✅ [lesson](docs/learn/F10-approvals.md) |
-| F11 | Ask Earth Pulse (chat + Hugging Face RAG) | F9 | ☐ | ☐ | ☐ |
+| F11 | Ask Earth Pulse (chat + Hugging Face RAG) | F9 | ✅ | ✅ | ✅ [lesson](docs/learn/F11-chat-rag.md) |
 | F12 | Stats and timeline | F2, F3 | ☐ | ☐ | ☐ |
 | F13 | Production polish (Docker images, audit, docs) | F0–F12 | ☐ | ☐ | ☐ |
 
-Mark a box by replacing `☐` with `✅`. **Current status: F0–F10 done (2026-12-20). Next up is F11.**
+Mark a box by replacing `☐` with `✅`. **Current status: F0–F11 done (2026-12-20). Next up is F12.**
 
 ## How each feature gets built
 
@@ -229,3 +229,27 @@ Add a dated line whenever something changes from the plan.
     - Real runs (Noto replay, local model): Wajima 150 km → no suggestion (correct, already covered). Wajima 100 km → paused with "Aftershocks: Noto Peninsula, 100 km around 37.49° N, 137.27° E"; bell notification "The AI analyst asks for your OK"; places unchanged. **agent-service restarted while waiting** (new process): the card was still shown and actionable. **Approve** with the keyboard at 375 px → place in My Places after **2.8 s**, "already nearby" alerts for it at once, weather within a minute, pins on the globe; the finished report says "You approved". **Deny** with the mouse on Anamizu → still 3 places; the agent carried on and the report says "You declined, so nothing was changed". Answering twice → 409; unknown id → 404; bad decision → 400; repeating the create with the same `requestId` → 200 `alreadyExisted`, no second place; `/internal` not reachable through the gateway.
     - Phone 375: card fits, 44 px buttons, no horizontal scroll.
   - Not confirmed live: the crash-recovery path (`resolveLeftovers`: an answer saved but not applied before a crash, picked up after 30 s) has no automated test (it needs MongoDB) and wasn't forced live. The 503 `AI_OFF` answer was not triggered live. A model-made suggestion (rather than the safety net's) is only covered by tests with the scripted model.
+- 2026-12-20 (**F11 built**):
+  - New: the chat graph (`recall → agent ⇄ tools / approval`), `chat-runner.ts` (streams words as `chat:message`, steps as `chat:progress`, resumes after restarts), `chats` collection and `/api/chats` routes (+ `DELETE`), the knowledge base `ep_agent.embeddings` filled by consumer group `agent-knowledge`, our own `MiniLMEmbeddings` (Hugging Face `Xenova/all-MiniLM-L6-v2` via `@huggingface/transformers` 4.3.2), app links `event:// geo:// place:// briefing://`, the Ask page, and Live Earth `?at=` / `?place=` fly-to. The F10 approval step became a shared `makeApprovalNode` (limit per chat message).
+  - The ~23 MB model was downloaded with the user's OK (74 s, cached in git-ignored `.cache/huggingface`; afterwards ~12 ms per text).
+  - Changes from the plan:
+    - `@langchain/community` was **not** used: it requires the OpenAI and IBM SDKs (against the free-models-only rule), so `HuggingFaceTransformersEmbeddings` was replaced by a ~40-line class on LangChain's `Embeddings` base.
+    - A `recall` step always searches memory with the question before the model runs (RAG even if a small model skips the tool).
+    - Code adds an "On the map" line from this turn's tool results; `briefing://` links added.
+    - Weather extremes are never embedded (private); replays expire after 24 h (TTL).
+    - Minimum match score 0.3 (a test showed a wildfire scoring 0.22 against a Japan-quake question).
+    - Briefings don't start while a chat answers (one local model).
+  - Tested:
+    - 300 Vitest tests green (24 new: chat routing, RAG before tools, memory across a rebuilt graph, model-called `search_knowledge`, chat approvals per turn, tool cap, token streaming, memory failure tolerated, history cutting, cosine ranking with hand-made vectors, knowledge texts and privacy, link parsing (including `javascript:` refused), the "On the map" footer), type check clean.
+    - Real runs (local models): 132 events embedded from the Kafka backlog on first start, 0 weather events; a finished Noto briefing was embedded (private to its owner).
+    - "Why so many quakes near Japan today?" → answer in ~3 min using `search_events` + `historical_quakes`; the text grew in 171 steps (23 s → 191 s); "On the map" links; clicking one opened Live Earth on the M7.1 Hokkaido quake.
+    - Follow-up "Have we seen anything like this before?" → the **model called `search_knowledge` itself**, understood "this" from the previous answer, and cited the 2024 Noto M7.5 by meaning with its own `event://` links.
+    - agent-service was **restarted mid-answer**: it logged "resuming a chat answer after a restart" and finished.
+    - A page reload kept the conversation. `geo://` (`?at=`) flew the globe to Chile.
+    - 375 px: no horizontal scroll, the input above the bottom tabs, 44 px Send.
+    - All test data deleted afterwards (account, place, chat, briefing, checkpoints, 39 alerts, 41 notifications, the briefing and 41 replay knowledge entries); 91 real-event knowledge entries kept.
+  - Known limits / not confirmed:
+    - Answer quality is small-model quality: the Japan answer leaned on 30-year history instead of today's Noto swarm, and the follow-up didn't cite the Wajima briefing (it cited quakes).
+    - No marker is drawn at a `geo://` point (the globe only flies there).
+    - The on-screen phone keyboard can't be emulated here (`interactive-widget=resizes-content` is set).
+    - `place://` links, an approval inside a chat, and the 409/429/503 chat errors were not clicked live (covered by tests or code paths).

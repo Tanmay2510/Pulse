@@ -152,12 +152,15 @@ export function ApprovalsLive() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const onRequested = useCallback(
-    (msg: { briefingId?: string; description: string; input?: { name?: string } }) => {
+    (msg: { briefingId?: string; chatId?: string; description: string; input?: { name?: string } }) => {
       void queryClient.invalidateQueries({ queryKey: LIST_KEY });
+      // F11: questions can come from a chat too; "Review" opens wherever it was asked.
+      const where = msg.chatId ? `/ask/${encodeURIComponent(msg.chatId)}` : msg.briefingId ? `/briefings?id=${encodeURIComponent(msg.briefingId)}` : null;
+      if (msg.chatId && location.pathname === where) return; // the card is already on screen
       toast("The AI analyst asks for your OK", {
         description: msg.description,
         duration: 15_000,
-        action: msg.briefingId ? { label: "Review", onClick: () => navigate(`/briefings?id=${encodeURIComponent(msg.briefingId!)}`) } : undefined,
+        action: where ? { label: "Review", onClick: () => navigate(where) } : undefined,
       });
     },
     [queryClient, navigate],

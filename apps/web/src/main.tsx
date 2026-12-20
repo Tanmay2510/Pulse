@@ -12,7 +12,8 @@ import { LiveProvider } from "./live/LiveProvider";
 import { AppShell } from "./layout/AppShell";
 import { ThemeProvider, useTheme } from "./theme/ThemeProvider";
 import { LiveEarthPage } from "./pages/LiveEarthPage";
-import { AskPage, NotFoundPage, StatsPage } from "./pages/PlaceholderPages";
+import { NotFoundPage, StatsPage } from "./pages/PlaceholderPages";
+import { AskPage } from "./pages/AskPage";
 import { BriefingsPage } from "./pages/BriefingsPage";
 import { PlacesPage } from "./pages/PlacesPage";
 import { LoginPage } from "./pages/auth/LoginPage";
@@ -39,6 +40,7 @@ function App() {
           <Route path="places" element={<PlacesPage />} />
           <Route path="briefings" element={<BriefingsPage />} />
           <Route path="ask" element={<AskPage />} />
+          <Route path="ask/:chatId" element={<AskPage />} />
         </Route>
         <Route path="*" element={<NotFoundPage />} />
       </Route>

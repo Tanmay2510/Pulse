@@ -85,10 +85,11 @@ Every shape the parts of Earth Pulse exchange: REST endpoints, live socket event
 | GET | `/api/briefings/:id` | 🔒 | → `{briefing}` |
 | POST | `/api/briefings/:id/read` | 🔒 | → `{briefing}` |
 | POST | `/api/approvals/:toolCallId` | 🔒 | `{decision: "allow"\|"deny"}` → `{approval}` (F10; resumes the paused graph, the place is added before it answers). 404 unknown id (or not yours), 409 already answered, 503 `AI_OFF` when `AGENT_ENABLED` is off |
-| POST | `/api/chats` | 🔒 | `{title?}` → `{chat}` (F11) |
-| GET | `/api/chats` | 🔒 | → `{chats: ChatSummary[]}` |
-| GET | `/api/chats/:id` | 🔒 | → `{chat}` (with messages) |
-| POST | `/api/chats/:id/messages` | 🔒 | `{text (1–2000)}` → `202 {accepted: true}`; the reply arrives over the socket |
+| POST | `/api/chats` | 🔒 | `{title?}` → `201 {chat}` (F11; a new chat = a new LangGraph thread `chat-<id>`) |
+| GET | `/api/chats` | 🔒 | → `{chats: ChatSummary[], aiEnabled}` (latest first, ≤ 50) |
+| GET | `/api/chats/:id` | 🔒 | → `{chat: Chat, aiEnabled}`; 404 if not yours |
+| DELETE | `/api/chats/:id` | 🔒 | → `{deleted: true}` (also deletes its thread's checkpoints); 404 while it's answering |
+| POST | `/api/chats/:id/messages` | 🔒 | `{text (1–2000)}` → `202 {accepted: true, message}`; the reply arrives over the socket. 409 while the last message is still being answered; 503 `AI_OFF`; rate limit 10/min per user (429) |
 
 ### Service health (every service)
 
@@ -114,9 +115,9 @@ Connect to `/socket.io` with `auth: { token: accessToken }`, or without a token 
 | `notification:new` | user | `Notification` | alert-service (also for agent-service's approval requests, via `POST /internal/notifications`) | F7 |
 | `briefing:progress` | user | `{briefingId, status, label, at}` | agent-service | F9 |
 | `briefing:ready` | user | `{briefingId, placeId, status}` | alert-service (after `briefings.ready`) | F9 |
-| `approval:requested` | user | `{approvalId, toolCallId, briefingId?, chatId?, name, input, description}` | agent-service | F10 |
-| `approval:resolved` | user | `{toolCallId, briefingId, decision, result, placeId?}` | agent-service | F10 |
-| `chat:message` | user | `{chatId, messageId, role: "assistant", text, done}` | agent-service | F11 |
+| `approval:requested` | user | `{approvalId, toolCallId, briefingId?, chatId?, name, input, description}` (exactly one of `briefingId` / `chatId`) | agent-service | F10, F11 |
+| `approval:resolved` | user | `{toolCallId, briefingId? or chatId?, decision, result, placeId?}` | agent-service | F10, F11 |
+| `chat:message` | user | `{chatId, messageId, role: "assistant", text, done, error?}`: `text` is the whole answer so far (sent about every 150 ms while streaming); `done: true` carries the saved final text. `messageId` = `<chatId>:<question number>` | agent-service | F11 |
 | `chat:progress` | user | `{chatId, label}` | agent-service | F11 |
 
 The browser sends nothing over the socket; all actions use REST. If the handshake token is invalid, expired or logged out, the connection is refused with `connect_error` message `UNAUTHORIZED`. The web app then refreshes its token and reconnects.
@@ -223,6 +224,15 @@ type Approval = { toolCallId: string; name: "add_watched_place";
   description: string;                    // exactly what Approve will do, in plain words
   status: "pending" | "allowed" | "denied"; result: string | null; placeId: string | null;
   createdAt: string; decidedAt: string | null };
+```
+
+```ts
+type ChatSummary = { id: string; title: string; status: "idle" | "running" | "waiting";
+  lastMessage: string; messageCount: number; createdAt: string; updatedAt: string };
+type Chat = ChatSummary & {
+  messages: Array<{ id: string; role: "user" | "assistant"; text: string; at: string; error?: true }>; // markdown; may contain app links
+  approvals: Approval[] };
+// App links in answers: event://<eventId> · geo://<lat>,<lon> · place://<placeId> · briefing://<briefingId>
 ```
 
 ### 4.4 Severity rules (shared, pure functions in `packages/common`)

@@ -78,4 +78,22 @@ export function createTools(deps: ToolDeps) {
   ];
 }
 
+/** F11: the chat's extra dependency, searching the knowledge base by meaning. */
+export interface ChatToolDeps extends ToolDeps {
+  searchKnowledge(query: string, k: number): Promise<string>;
+}
+
+/** The chat's tools: the six read-only ones plus `search_knowledge` (RAG). */
+export function createChatTools(deps: ChatToolDeps) {
+  return [
+    ...createTools(deps),
+    tool(({ query, k }) => deps.searchKnowledge(query, k), {
+      name: "search_knowledge",
+      description:
+        "Search earlier briefings and notable events BY MEANING (not exact words). Use for 'have we seen this before?', 'anything similar?', 'what happened last time near…'.",
+      schema: z.object({ query: z.string().min(2).max(300).describe("what to look for, in plain words"), k: z.number().int().min(1).max(8).default(5) }),
+    }),
+  ];
+}
+
 export const TOOL_NAMES = ["search_events", "get_event", "historical_quakes", "get_weather", "get_air_quality", "get_user_places"] as const;

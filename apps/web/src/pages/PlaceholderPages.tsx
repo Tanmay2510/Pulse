@@ -1,17 +1,9 @@
 import { Link } from "react-router";
-import { ChartColumn, Compass, MessageCircle } from "lucide-react";
+import { ChartColumn, Compass } from "lucide-react";
 import { ComingSoon } from "../components/ComingSoon";
 
 const linkButton =
   "inline-flex h-10 items-center rounded-lg border border-border px-4 text-sm font-medium hover:bg-surface-2";
-
-export function AskPage() {
-  return (
-    <ComingSoon icon={MessageCircle} title="Ask Earth Pulse" feature="F11">
-      Chat with the Earth analyst about any event or place. Places in its answers will fly the globe there.
-    </ComingSoon>
-  );
-}
 
 export function StatsPage() {
   return (

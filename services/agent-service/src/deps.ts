@@ -13,6 +13,8 @@ export function realToolDeps(options: {
   eventUrl: string;
   placesUrl: string;
   internalToken: string;
+  /** F11 (chat): write app links (event://, place://) in tool answers, for the model to copy. */
+  appLinks?: boolean;
 }): ToolDeps {
   const { redis } = options;
   const internal = { "x-internal-token": options.internalToken, "x-user-id": options.userId };
@@ -36,21 +38,24 @@ export function realToolDeps(options: {
       const window = days <= 1 ? "24h" : days <= 7 ? "7d" : "30d";
       const q = new URLSearchParams({ lat: String(lat), lon: String(lon), radiusKm: String(radiusKm), window, limit: "20", ...(categories?.length ? { categories: categories.join(",") } : {}) });
       const body = (await getJson(`${options.eventUrl}/events/near?${q}`, internal)) as {
-        events: Array<{ title: string; time: string; distanceKm: number; url?: string; severity: string }>;
+        events: Array<{ id: string; title: string; time: string; distanceKm: number; url?: string; severity: string }>;
       };
-      return eventsText(body.events);
+      return eventsText(body.events, 8, options.appLinks);
     },
 
     async getEvent(id) {
       const body = (await getJson(`${options.eventUrl}/events/${encodeURIComponent(id)}`, internal)) as {
-        event: { title: string; time: string; severity: string; magnitude?: number; magnitudeUnit?: string; url?: string; details: Record<string, unknown> };
+        event: { id: string; title: string; time: string; severity: string; magnitude?: number; magnitudeUnit?: string; url?: string; details: Record<string, unknown>; location: { coordinates: [number, number] } };
       };
       const e = body.event;
       const extra = ["depthKm", "tsunami", "felt", "alert", "reviewStatus"]
         .filter((k) => e.details[k] !== undefined && e.details[k] !== null)
         .map((k) => `${k}: ${String(e.details[k])}`)
         .join(", ");
-      return `${e.title} at ${e.time} (${e.severity})${e.url ? ` ${e.url}` : ""}${extra ? `\n${extra}` : ""}`;
+      const [lon, lat] = e.location.coordinates;
+      const name = options.appLinks ? `[${e.title.replace(/[[\]]/g, "")}](event://${e.id})` : e.title;
+      const where = options.appLinks ? `, map: geo://${lat.toFixed(2)},${lon.toFixed(2)}` : "";
+      return `${name} at ${e.time} (${e.severity}${where})${e.url ? ` ${e.url}` : ""}${extra ? `\n${extra}` : ""}`;
     },
 
     async historicalQuakes({ lat, lon, radiusKm, years, minMagnitude }) {
@@ -89,9 +94,10 @@ export function realToolDeps(options: {
 
     async getUserPlaces() {
       const body = (await getJson(`${options.placesUrl}/internal/places?userId=${encodeURIComponent(options.userId)}`, internal)) as {
-        places: Array<{ name: string; lat: number; lon: number; radiusKm: number }>;
+        places: Array<{ id: string; name: string; lat: number; lon: number; radiusKm: number }>;
       };
-      return body.places.map((p) => `- ${p.name} (${p.lat}, ${p.lon}), watching ${p.radiusKm} km`).join("\n") || "No places.";
+      const name = (p: { id: string; name: string }) => (options.appLinks ? `[${p.name.replace(/[[\]]/g, "")}](place://${p.id})` : p.name);
+      return body.places.map((p) => `- ${name(p)} (${p.lat}, ${p.lon}), watching ${p.radiusKm} km`).join("\n") || "No places.";
     },
 
     // F10: only ever called after a human clicked Approve. places-service saves the place and
